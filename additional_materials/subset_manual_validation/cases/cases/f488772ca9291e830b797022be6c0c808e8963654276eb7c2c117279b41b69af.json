@@ -1,0 +1,171 @@
+{
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v2_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic relative CALL opcode. With 64 hits spanning the entire .text section this matches every direct function call in the binary \u2014 string helpers, memset wrappers, cabinet API callers, stack-cookie check epilogues, and more. No evasion-specific call site is singled out.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x004016A1: E8 DB 00 00 00 call 0x401781",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "A 5-byte CALL with four wildcard bytes is the broadest possible call-capturing signature \u2014 it is incapable of discriminating between ordinary application logic and any specific evasion check. The 64 sampled sites include string-processing helpers, LocalAlloc wrappers, and the MSVC __security_check_cookie epilogue (0x0040189A). None of the first five disassembled sites reveals an evasion predicate; all are ordinary intra-module calls. Skipping any of them would perturb normal program flow rather than bypass a deliberate sandbox or debugger check."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "74 ?? ?? 75 ?? ??",
+          "hit_count": 9,
+          "semantic_interpretation": "JE / JNE conditional branch pair. Of the nine hits, the first is in the .idata section (import-name string bytes decoded as instructions) and three others fall in .rsrc (embedded cabinet data). Only a minority of hits could even be live executable code, and those represent generic integer-equality branches without any preceding time-check, PEB read, or debugger query.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040A9BA: 74 65 je 0x40aa21",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The byte sequence 74 XX YY 75 XX YY (JE rel8 ; JNE rel8) is a trivially common x86 pattern. The disassembly at the first hit (0x0040A9BA) is inside the .idata import-name table \u2014 the bytes are ASCII text ('ResourceMuteA') being decoded as code, meaning this hit is noise. The remaining hits in .rsrc are similarly non-executable embedded-cabinet data. Even if a hit were in .text, a bare JE+JNE pair with no context about what was tested carries zero diagnostic value for evasion classification."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ??",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8; pop edx; mov ecx, esi; call rel8. This idiom loads a single-byte character constant into EDX and calls a string-search helper with ESI as the string pointer. All confirmed hits load delimiter characters: 0x2e ('.') for file-extension probing and 0x5b/0x5d ('['/']') for INF-section bracket parsing. This is IExpress cabinet directive parsing, not evasion.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BC7: 6A 2E push 0x2e",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits at 0x00401BC7 and 0x00401D73 push '.' (0x2e) then call a character-search routine followed by CompareStringA \u2014 this is file-extension detection for .INF handling, documented in hypothesis 5. Hits at 0x00406150, 0x0040615E, and 0x00406170 push '[' or ']' and call the same helper inside bracket-delimited INF section parsing. None of these sites test for debuggers, VMs, timing anomalies, or any sandbox signal; skipping them would corrupt INF parsing, not unlock gated malicious behaviour."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax, eax; je +0x12 (\u21920x406190); push 0x5b. At the single hit (0x0040617A) the preceding call (0x406175, target 0x40667f) searches for ']' in a string; a non-zero result means the closing bracket was found. The push 0x5b after the jump loads '[' for a subsequent search. This entire block is INF-section parsing \u2014 locating matched bracket pairs around section names.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040617A: 85 C0 test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The one hit is inside an INF bracket-parsing routine whose purpose is to tokenize cabinet directives \u2014 part of the legitimate IExpress extraction workflow documented in hypothesis 5. The conditional jump gates further delimiter scanning, not any evasion predicate. Bypassing this branch would corrupt the string-scanning state machine, not enable hidden code paths."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax, eax followed by a 32-bit JE. With 36 hits this is the canonical MSVC NULL/error-check idiom. Hit sites include success checks after OpenProcessToken (0x004018F8), after GetTokenInformation, after GetFileVersionInfoSizeA (0x0040294D), and numerous others. None implements a debugger or VM predicate \u2014 all check API return values for ordinary error handling.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x004018F8: 85 C0 test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:81",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The most evasion-adjacent hit is at 0x004018F8 (after OpenProcessToken), which is part of the admin-identity check described in hypothesis 3. However, this is a legitimate privilege self-check, not a sandbox bypass: the binary checks whether it runs as admin to decide which quiet-install branch to take. The manual pipeline classified this as privilege escalation / admin check (hypothesis 3), not an anti-debug or anti-sandbox evasion. The remaining 35 hits are generic API return-value guards. The 36-way ambiguity means no single bypass action maps meaningfully to an evasion predicate."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Indirect CALL through a 32-bit memory pointer \u2014 the standard IAT call encoding in MSVC x86 PE. With 64 hits this covers every imported API call in the binary: _vsnprintf, LoadLibraryA, GetProcAddress, OpenProcessToken, AllocateAndInitializeSid, CompareStringA, GetFileVersionInfoSizeA, FreeLibrary, and so on. One hit at 0x0040186C passes through the CFG guard (PTR_guard_check_icall_0040a288) before an indirect call, which is an MSVC security feature, not an evasion predicate.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040181A: FF 15 78 A0 40 00 call dword ptr [0x40a078]   [IAT: KERNEL32.dll!LoadLibraryA]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "FF 15 is the most common call encoding in PE files and by itself conveys no evasion semantics. The comment in the YARA rule calls this 'Call to ExitProcess (termination logic)', but none of the five disassembled hit sites is ExitProcess; they are LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, and the CFG guard thunk. The CFG guard at 0x0040186C is documented by the analyst as a standard MSVC security feature (hypothesis 6, alternative explanation). Bypassing arbitrary IAT calls would crash the process, not defeat a sandbox check."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "50 E8 ?? ?? ?? ??",
+          "hit_count": 34,
+          "semantic_interpretation": "push eax; call rel32. This is the most common argument-passing idiom in MSVC x86 \u2014 push the result of a prior computation (address, length, handle) and call the next function. The 34 hits span buffer-zeroing calls (0x4072af, likely RtlZeroMemory wrapper), path-formatting calls, and registry-key string pushes. No hit precedes a debugger or timing query.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x0040204F: 50 push eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "A 6-byte pattern of 'push eax; call <anything>' fires on virtually every function boundary in x86 code. The five sampled sites are: two calls to a zeroing helper (0x4072af), a call to GetSystemDirectoryA setup, a call to a path helper at 0x40171e, and a registry-string push into the RunOnce write path. None of these sites is preceded by a timing measurement, PEB inspection, CPUID check, or any other evasion predicate. Skipping these calls would break normal extraction logic, not bypass sandbox detection."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Identical to qwen3_latest_v0_iter1 pattern1: test eax, eax; je rel32. Same 36-hit corpus, same sites (0x004018F8 after OpenProcessToken, 0x00402935 after internal call, 0x0040294D after GetFileVersionInfoSizeA). All are standard API return-value checks.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x004018F8: 85 C0 test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:81",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Identical byte sequence and hit set as the equivalent pattern in qwen3_latest_v0_iter1. The 36 hits are all orthodox API success/failure guards. The most plausibly interesting site (OpenProcessToken check) is part of an admin identity check, not a sandbox-awareness predicate. No disassembled window shows a timing register read, RDTSC, PEB!NtGlobalFlag, or similar evasion fingerprint."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "CALL rel32 immediately followed by JE rel32. Zero hits on disk. The pattern does not occur in this binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The preprocessor found zero byte-exact matches for this 11-byte pattern in the on-disk image. The binary's code structure (MSVC with separate TEST+JE or CMP+JE after API calls) never produces this exact byte layout."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sha256": "f488772ca9291e830b797022be6c0c808e8963654276eb7c2c117279b41b69af",
+  "sample_assessment": {
+    "malware_family": "IExpress SFX dropper (weaponized wextract.exe) delivering fuN31PL.exe and dXL24Wx.exe via embedded cabinet",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "Structured exception handler (SEH) registration used as potential anti-debug mechanism",
+        "evidence": "static/05_behavior_hypotheses.md:81: YARA SEH_Save, SEH_Init rules triggered; verification task at line 88 to determine if handlers contain anti-debug logic"
+      },
+      {
+        "evasion": "MSVC stack-cookie (__security_cookie) protection in all decompiled functions",
+        "evidence": "static/05_behavior_hypotheses.md:82: DAT_00408004 XOR stack_var pattern in FUN_00403ba2, FUN_00405c9e, FUN_00406a60"
+      },
+      {
+        "evasion": "Control Flow Guard (CFG) indirect-call protection via PTR_guard_check_icall_0040a288",
+        "evidence": "static/05_behavior_hypotheses.md:83: PTR_guard_check_icall_0040a288 called before every indirect function pointer; confirmed in FUN_00403ba2 line 183"
+      },
+      {
+        "evasion": "Signed binary proxy execution \u2014 legitimate wextract.exe wrapper evades signature-based detection while dropping randomized-name payloads",
+        "evidence": "Combined report executive summary: T1218 Signed Binary Proxy Execution; randomized names fuN31PL.exe, dXL24Wx.exe"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v0_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "55 8B EC FF 75 08 8B 45 ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic x86 prologue: push ebp; mov ebp, esp; push [ebp+8]; mov eax, [ebp+?]; test eax, eax. Boilerplate arg-check, not specific to evasion.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern has zero byte-exact hits in the on-disk image; nothing to bypass."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 59 FF 75 08 8B 45 ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "near-call; pop ecx (cdecl cleanup); push arg; mov eax, local; test eax, eax. Generic post-call NULL test.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern has zero byte-exact hits in the on-disk image."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "Sequence is `push imm8; pop edx; mov ecx, esi; call helper; test eax, eax`. The imm8 values observed are 0x2E ('.'), 0x5B ('['), 0x5D (']') \u2014 passing a single ASCII character via edx to an object-method style helper that returns a pointer (strchr-like character search on a path/string member of the `this` pointer held in esi). Surrounding code then feeds the result into KERNEL32!CompareStringA for filename/extension and bracketed-token matching in the wextract command-line / INF-key parser. This is pure string/path parsing plumbing, not a sandbox/debugger check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "static/05_behavior_hypotheses.md:87",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All six hits sit inside FUN_00405c9e / FUN_00403ba2 cmdline+INF parsing routines, scanning for '.', '[' and ']' delimiters. Result flows into CompareStringA for path/extension matching. No PEB, no NtQuery, no timing, no API-resolution \u2014 just character-lookup followed by generic NULL test. Skipping the test merely perturbs parser flow; it does not bypass an evasion gate. The analyst's only anti-sandbox hypothesis (H6) targets reference-to-analysis-tools strings inside the cabinet resource, not these sites."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v1_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "Same 12-byte template as v0/pattern2: `push imm8; pop edx; mov ecx, esi; call helper; test eax, eax`. Observed imm8s are 0x2E/0x5B/0x5D, and the subsequent calls at 0x401BE7 and 0x401D8F go to KERNEL32!CompareStringA \u2014 this is the wextract path/INF token parser looking for '.' (extension) and '[' / ']' (INF section delimiters).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00406150: push 0x5b",
+          "analyst_citation": "static/10_reporting_draft.md:26",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Identical sites as the v0 rule's pattern2. Character-search into CompareStringA inside the cmdline/INF parser. No evasion semantics (no anti-debug, anti-VM, timing, or process enumeration). Skipping `test eax, eax` would only misroute filename/section-name matching in a legitimate wextract shell routine."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B FF 55 8B EC 8B E5 83 EC ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Hotpatch stub + prologue + `mov esp, esp` + stack allocation + load local. Generic function entry.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 C8 FF FF FF 59 FF 75 08 FF 15 AC B0 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Short backward call; pop ecx; push arg; call dword ptr [0x41B0AC] (IAT thunk). Sequence references IAT offset 0x41B0AC which does not exist in this 0x400000-based image (image ends well before that VA range for the .idata section at 0xA000).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits. Hard-coded IAT VA 0x0041B0AC does not exist in this binary (.idata is at 0xA000, size 0x1200)."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress WExtract SFX dropper (wextract.exe shell; embedded cabinet payload not extracted)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_sandbox (analysis-tool string references, capa MBC B0013.001)",
+        "evidence": "static/05_behavior_hypotheses.md:87 (H6) and static/10_reporting_draft.md:26 note capa flagged 'reference analysis tools strings'; analyst suspects strings live inside the embedded cabinet in .rsrc rather than the wextract shell code."
+      },
+      {
+        "evasion": "process_check (hypothesised enumeration of analysis tools)",
+        "evidence": "static/05_behavior_hypotheses.md:94 lists verification task to search for OllyDbg/x64dbg/Wireshark tool-name strings."
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "7b232548da3e6b9b310ec549d252d382b81ee969f69dbcdab717aaee84ba0342"
+}

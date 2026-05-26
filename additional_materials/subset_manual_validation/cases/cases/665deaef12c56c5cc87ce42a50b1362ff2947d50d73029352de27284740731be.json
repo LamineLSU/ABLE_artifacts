@@ -1,0 +1,84 @@
+{
+  "rules": [
+    {
+      "iteration": 2,
+      "model": "llama3.1_8b",
+      "prompt_version": "v1",
+      "yar_file": "llama3.1_8b_v1_iter2.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "83 F8 ?? 74 ?? 8B 4D ??",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax, imm8 ; jz rel8 ; mov ecx, [ebp+disp] \u2014 generic small-immediate compare-and-branch followed by stack reload. Could shape a magic/sentinel check, but no on-disk evidence.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe found zero byte-exact matches in the PE image; ABLE's bypass would have nothing to skip."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "3D ?? ?? ?? 00 0F 82 ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax, imm32 (high byte 0) ; jb rel32 \u2014 bounds/size or rdtsc-delta style check; could be timing threshold but signature does not appear in this binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matched 0 sites on disk despite being a fairly generic shape; nothing to bypass."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "FF 15 imm32 is a 6-byte indirect call through an absolute pointer (typical IAT thunk dispatch). The 9-byte pattern includes 3 bytes of trailing garbage that capture whatever follows. Every shown hit is a vanilla IAT call: LoadLibraryA @0x40299A, FindNextFileW @0x402A32, LoadLibraryA @0x402A3D, GetFileAttributesA @0x402A71, SleepEx @0x402A79. None of the targets are evasion APIs (IsDebuggerPresent / GetTickCount / QueryPerformanceCounter / GetGeoInfoW are notably absent from the shown hits).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040299A: call dword ptr [0x40107c]   [IAT: KERNEL32.dll!LoadLibraryA]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:61",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "FF 15 is the most generic IAT-call opcode; matching 64 sites in a CRT-heavy PE confirms it is plumbing, not an evasion check. Skipping any of these IAT calls (LoadLibraryA, FindNextFileW, GetFileAttributesA, SleepEx) would break legitimate functionality, not bypass an anti-analysis gate. The analyst report identifies IsDebuggerPresent/timing-API IAT thunks as the actual evasion sites, but this overly-broad signature does not target them specifically \u2014 it fires on every IAT call indiscriminately."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "sha256": "665deaef12c56c5cc87ce42a50b1362ff2947d50d73029352de27284740731be",
+    "malware_family": "unknown loader/injector with anti-analysis (SetThreadContext-based thread hijack; IsDebuggerPresent + SEH anti-debug; timing triple QPC/GTC/GSTAFT; GetGeoInfoW + GetSystemDefaultLangID geo-gate; FLOSS-decoded VirtualProtect import hiding)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent direct polling)",
+        "evidence": "static/05_behavior_hypotheses.md:61 \u2014 IsDebuggerPresent @ IAT 0x004010d4"
+      },
+      {
+        "evasion": "anti_debug (SEH-frame manipulation: SEH_Save/SEH_Init/ThreadControl__Context)",
+        "evidence": "static/05_behavior_hypotheses.md:62-63"
+      },
+      {
+        "evasion": "timing (QueryPerformanceCounter + GetTickCount + GetSystemTimeAsFileTime triple \u2014 Cuckoo-style sandbox timing)",
+        "evidence": "static/05_behavior_hypotheses.md:134-152"
+      },
+      {
+        "evasion": "anti_sandbox (long iteration delay loops at sub_402cc9 \u2014 42M-iter and 100k-iter dead loops)",
+        "evidence": "symbolic/07_symbolic_report.md:40-41"
+      },
+      {
+        "evasion": "process_check / geo gate (GetGeoInfoW + GetSystemDefaultLangID CIS-exclusion pattern)",
+        "evidence": "static/05_behavior_hypotheses.md (H3 section)"
+      },
+      {
+        "evasion": "import hiding (FLOSS-decoded VirtualProtect via stack-string + LoadLibraryA/GetProcAddress)",
+        "evidence": "static/05_behavior_hypotheses.md (H1/H2)"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "665deaef12c56c5cc87ce42a50b1362ff2947d50d73029352de27284740731be"
+}

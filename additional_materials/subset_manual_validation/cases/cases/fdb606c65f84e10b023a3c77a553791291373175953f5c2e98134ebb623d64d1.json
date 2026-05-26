@@ -1,0 +1,111 @@
+{
+  "sha256": "fdb606c65f84e10b023a3c77a553791291373175953f5c2e98134ebb623d64d1",
+  "sample_assessment": {
+    "malware_family": "WExtract/IExpress-based dropper (trojanized self-extractor)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (SEH-based)",
+        "evidence": "static/05_behavior_hypotheses.md:110-122 and static/10_reporting_draft.md:161 \u2014 SEH_Save/SEH_Init YARA matches, __SEH_prolog4 injection, stack canary; suspected IsDebuggerPresent/timing checks inside FUN_00406c3f (unverified)"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax / je +0x12 / push 0x5B / pop edx \u2014 tail of a helper call FUN_0x40667f (character/switch compare) then immediately compares against ASCII '[' (0x5B). Part of WExtract command-line option parsing, not an evasion gate.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:114",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The single hit sits in command-line character dispatch (pushing ASCII '[' / ']' literals into EDX before calling a comparator). Skipping the je merely forces the next comparator to run; it is not an anti-debug/anti-VM predicate. No analyst report documents this as an evasion check."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic indirect call via IAT (`call dword ptr [0x40aXXX]`). First five hits resolve to msvcrt!_vsnprintf, KERNEL32!LoadLibraryA, KERNEL32!GetProcAddress, ADVAPI32!AllocateAndInitializeSid. None of these are evasion primitives (IsDebuggerPresent, NtQueryInformationProcess, GetTickCount, CPUID sinks, etc.).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:114",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 hits covering every IAT call in the binary. Skipping the call itself does not bypass any evasion \u2014 it breaks normal program logic. The pattern is architecture boilerplate, not anti-analysis."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax / je rel32 \u2014 the generic 'check API return, branch on failure' idiom. Hits follow OpenProcessToken, GetFileVersionInfoSizeA, GlobalAlloc, GlobalLock, and an internal helper; these are error-handling branches for privilege escalation and version querying, not sandbox/debugger predicates.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:110",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 36 hits are post-API `test/je` error-handling. The OpenProcessToken site (0x4018F8) is part of H4 privilege-escalation code, not evasion. Skipping the je merely forces the success path regardless of the real return; this is pure control-flow perturbation, not a bypass of an evasion gate."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "a",
+          "raw_bytes": "53 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "push ebx / call rel32 \u2014 generic 'register-arg push followed by near-call' sequence. The comment in the rule claims this targets ExitProcess, but ExitProcess is called via IAT (FF 15 ..), not near-call relative \u2014 so any match is to an internal near-call, not to ExitProcess.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 70,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Evidence block did not enumerate hits for this rule. Regardless, the pattern semantics (push ebx + near-call) are a compiler-ubiquitous calling sequence and cannot match ExitProcess (IAT-resolved via FF 15). Skipping would corrupt an internal subroutine call, not bypass any evasion check."
+        },
+        {
+          "pattern_id": "b",
+          "raw_bytes": "50 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "push eax / call rel32 \u2014 generic pattern for passing return value (eax) as argument to an internal near-call. Rule comment ties this to CloseHandle, but CloseHandle is imported via IAT (FF 15), so near-call matches cannot hit CloseHandle.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 70,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is a generic 'pass eax to subroutine' compiler idiom. Not an evasion predicate. Skipping would corrupt ordinary control flow."
+        },
+        {
+          "pattern_id": "c",
+          "raw_bytes": "85 C0 74 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / je rel8 \u2014 the single most common branch in all x86 code (API error-check, pointer null-check, loop continuation, etc.).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Overlaps with pattern0 / pattern2 of the sister rule \u2014 generic conditional-branch plumbing. Skipping blindly would force success paths for unrelated error checks; it is not bypassing any documented evasion (SEH anti-debug, timing, VM artifact)."
+        }
+      ]
+    }
+  ]
+}

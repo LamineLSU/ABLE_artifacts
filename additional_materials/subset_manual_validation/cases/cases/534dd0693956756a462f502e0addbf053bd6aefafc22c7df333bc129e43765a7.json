@@ -1,0 +1,372 @@
+{
+  "sha256": "534dd0693956756a462f502e0addbf053bd6aefafc22c7df333bc129e43765a7",
+  "sample_assessment": {
+    "malware_family": "unknown (MSVC 2008 packed PE with TEA crypto, mailslot/pipe IPC, anti-debug scaffolding)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent IAT 0x40115c; .text string 0x41a39a)",
+        "evidence": "static/05_behavior_hypotheses.md:94"
+      },
+      {
+        "evasion": "timing_check (GetTickCount calls at 0x4047ee and 0x40d3f1)",
+        "evidence": "symbolic/06_hypothesis_verification.md:78"
+      },
+      {
+        "evasion": "anti_vm via IsProcessorFeaturePresent at 0x408511 (PF_FLOATING_POINT_EMULATED=0)",
+        "evidence": "symbolic/06_hypothesis_verification.md:79"
+      },
+      {
+        "evasion": "SEH-based anti-debug (YARA SEH_Init/SEH_Save)",
+        "evidence": "static/05_behavior_hypotheses.md:92"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v2_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "rule_verdict": "MOSTLY_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 7,
+          "semantic_interpretation": "Generic call/cdecl-cleanup/success-check: CALL rel32; ADD ESP,imm8; TEST EAX,EAX; JE rel32. All 7 hits call 0x40ac7f (a string/character parser helper) inside a number-parsing loop; JE targets a common error epilogue at 0x40bc96. No anti-debug/anti-VM semantics \u2014 this is a return-value check on a library-style helper.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0040B1F8: call 0x40ac7f",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Skipping all 7 je-on-zero branches just forces the parser to proceed as if every call succeeded; the callee 0x40ac7f is a parser routine, not an anti-analysis predicate. None of the hit VAs are referenced as evasion sites in any analyst report."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "74 ?? 0A ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern not present in the binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits on disk."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern not present in the binary (uses ECX=this MSVC thiscall idiom not present here).",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits on disk."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v0_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1 ; je +0x12 ; mov ecx,[ebp-8] \u2014 a specific 'return-value==1' ladder not present in this sample.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "64 A1 30 00 00 00 8B 40 68",
+          "hit_count": 0,
+          "semantic_interpretation": "fs:[0x30] PEB read followed by PEB+0x68 (NtGlobalFlag) \u2014 classic anti-debug PEB probe. Not present on disk.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern absent; this sample does not use PEB NtGlobalFlag probing."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "A8 01 75 10 FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "test al,1 ; jne +0x10 ; push [ebp+8] \u2014 bit-test + skip idiom (often paired with PEB check). Not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v1_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC E8 F7 25 00 00 83 F8 01 74 20",
+          "hit_count": 0,
+          "semantic_interpretation": "Standard MSVC hotpatch prologue + specific fixed-offset CALL + cmp eax,1; je +0x20 \u2014 a very concrete call site that does not exist in this binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits on disk."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "64 A1 30 00 00 00 8B 40 68 C1 E8 08 A8 01 75 10 FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "PEB!NtGlobalFlag anti-debug probe (fs:[30]; [+0x68]; shr 8; test al,1). Not present in sample.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Sample does not contain this PEB read sequence."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 A0 F1 42 00 50 FF 15 40 F1 42 00 FF 75 08 E8 0B 00 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Fully-anchored IAT calls at fixed addresses 0x42F1A0/0x42F140 \u2014 those VAs do not correspond to IAT entries in this binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "64 A1 30 00 00 00 8B 40 68 C1 E8 08 A8 01 75 10",
+          "hit_count": 0,
+          "semantic_interpretation": "PEB!NtGlobalFlag anti-debug probe. Not present in sample.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits. Sample's anti-debug path uses IsDebuggerPresent via IAT, not a hand-rolled PEB read."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC E8 F7 25 00 00 83 F8 01 74 20 64 A1 30 00 00 00 8B 40 68",
+          "hit_count": 0,
+          "semantic_interpretation": "Concatenated hotpatch-prologue + fixed-offset call + PEB NtGlobalFlag probe. Not present.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B FF 55 8B EC E8 F7 25 00 00 83 F8 01 74 20 64 A1 30 00 00 00 8B 40 68 C1 E8 08 A8 01 75 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Same as pattern0 with continued PEB NtGlobalFlag extraction. Not present.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "push imm8; pop edx; mov ecx,esi (thiscall); call; test eax,eax; je rel32. Not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "83 F8 01 74 20",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1 ; je +0x20 \u2014 a specific return-value check. Not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Any `call dword ptr [imm32]` \u2014 i.e., every IAT call in the binary. Hits cover LoadLibraryW, ReadConsoleOutputCharacterA, CopyFileExW, OpenMutexA, GetEnvironmentStringsW, etc. Not an evasion predicate.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x00404089: adc eax, 0x401148",
+          "analyst_citation": "static/05_behavior_hypotheses.md:94",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is the generic 6-byte indirect IAT call form; skipping all 64 would break every Windows API call including benign file I/O. No anti-analysis specificity."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "75 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Any `jne rel8` followed by 3 arbitrary bytes \u2014 purely a short conditional jump. Most hits land inside the embedded HINT/NAME import-name strings (e.g., 0x4012E2, 0x4012FA) where 0x75 is the ASCII 'u' character, not an instruction.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x004012E2: jne 0x4012e4",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is byte-0x75 plus 4 wildcards \u2014 the bulk of hits are misdisassembled ASCII inside string tables, not real control flow. No evasion semantics."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "$a",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Same generic indirect-IAT-call form as qwen3_v1 pattern1; matches every IAT call in the image including benign and anti-analysis calls alike.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x00404213: call dword ptr [0x401024]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Rule claims to target ExitProcess but the pattern bytes match any IAT call \u2014 skipping all of them destroys program functionality without specifically neutralising an evasion predicate."
+        },
+        {
+          "pattern_id": "$b",
+          "raw_bytes": "FF 75 08 E8 ?? ?? ?? ?? 59 FF 75 08 FF 15 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "push [ebp+8]; call rel32; pop ecx; push [ebp+8]; call dword ptr [imm32] \u2014 a very specific ExitProcess-wrapper shape not present on disk.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Preprocessor reported no disassembly for this pattern, consistent with zero hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "MOSTLY_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "50 FF 15 ?? ?? ?? ??",
+          "hit_count": 33,
+          "semantic_interpretation": "push eax ; call dword ptr [imm32] \u2014 last-arg-push immediately followed by any IAT call. Hits span GetWindowsDirectoryW, VerifyVersionInfoW, InterlockedDecrement, GetConsoleTitleW, etc. Generic argument-passing to IAT, not evasion-specific.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004043B9: push eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Skipping these 7-byte windows removes a legitimate argument push and the subsequent API call \u2014 it disables file/console/version APIs broadly rather than a VM/debug predicate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 0B 00 00 00 59 FF 15 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Small call (+0x0B); pop ecx; indirect IAT call \u2014 a specific thunk shape not present on disk.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B EC E8 ?? ?? ?? ??",
+          "hit_count": 3,
+          "semantic_interpretation": "`mov ebp, esp ; call rel32` \u2014 the tail of a standard MSVC function prologue plus its first CALL. Hit 0x00406065 is inside the wrapper function at 0x00406064 that subsequently calls 0x408511 (the documented IsProcessorFeaturePresent VM-detection callsite), but the 7 bytes covered are only the prologue + call 0x406002, NOT the VM check itself.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 80,
+          "disasm_anchor": "0x00406065: mov ebp, esp",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:79",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Although one hit is adjacent to the known VM-detection wrapper (0x408511 is the IsProcessorFeaturePresent site the analyst already found), the skipped bytes are a generic prologue and a call to 0x406002 \u2014 the VM probe at 0x40606C is not in the skipped window, so the bypass does not actually disable the VM check. The other two hits (0x406754, 0x40A3CF) are unrelated CRT helpers."
+        }
+      ]
+    }
+  ]
+}

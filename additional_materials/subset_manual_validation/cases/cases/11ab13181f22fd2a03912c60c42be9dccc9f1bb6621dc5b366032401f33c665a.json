@@ -1,0 +1,259 @@
+{
+  "rules": [
+    {
+      "yar_file": "llama3.1_8b_v0_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "55 8B EC FF 75 08 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic function prologue plus push arg plus relative call \u2014 classic MSVC wrapper preamble. No hits in the binary.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern produced zero on-disk hits; cannot be a bypass of an in-binary evasion."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax ; je +0x12 ; push 0x5B ('[') ; pop edx ; mov ecx,esi ; call sub \u2014 tests result of the preceding call 0x40667f and, on non-zero, searches for '[' character. FUN_0040667f is a character-scan/strchr helper used for parsing the IExpress command-line template (0x5D=']', 0x5B='['). Bracket parsing, not evasion.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:96",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The call returns a scan-for-char result used to drive command-template parsing (the adjacent code pushes 0x5D/0x5B which are ASCII '[' and ']'). Skipping this conditional just perturbs parser control flow in the wextract dropper; no anti-debug/anti-VM behavior is exercised here. Analyst reports confirm no real anti-analysis in .text."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "A1 ?? ?? ?? ?? C6 00 04 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Load global dword, store byte 0x04 at that address, then call \u2014 no hits.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero on-disk hits; pattern cannot bypass anything."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v1_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 2,
+          "semantic_interpretation": "Two consecutive relative calls with `mov ecx, esi` (thiscall receiver reload) in between \u2014 generic MSVC thiscall sequence, not an evasion gate. At 0x405528 the surrounding code prepares esi=0x4091e4 and edx=0x104 (MAX_PATH) before calling helpers, then leads into CreateDirectoryA (temp-path setup).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00405528: call 0x401680",
+          "analyst_citation": "static/10_reporting_draft.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Both hits are plumbing inside the IExpress path/string-handling helpers (leading to CreateDirectoryA). These are parser/path setup helpers, not evasion checks. The analyst explicitly concluded SEH patterns here are MSVC CRT, not anti-debug."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "0F 84 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Two chained long-form je's \u2014 would be a gate cascade, but no bytes in image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern3",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B CE",
+          "hit_count": 0,
+          "semantic_interpretation": "test/je to thiscall receiver reload \u2014 no hits.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v3_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic `test eax,eax ; je rel8 ; <3 bytes>` \u2014 extremely common MSVC post-call success check. Hits span _vsnprintf, GetProcAddress, AllocateAndInitializeSid, GetTokenInformation, LoadLibraryA returns, etc.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401729: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:179",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 hits confirms the byte sequence is generic CRT/Win32 return-value check idiom. Skipping any one would corrupt ordinary error handling (e.g. GetTokenInformation success path) but not bypass an evasion \u2014 wextract.exe has no documented anti-debug in its .text per analyst."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1 ; je short ; mov ecx,[ebp-8] \u2014 no hits.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax, 0x1000 ; jb \u2014 would be a size/threshold check, but no hits.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "Same site as llama v0 pattern1: test eax,eax ; je +0x12 ; push 0x5B ('['). Char-scan result gating a further char-scan for '[' \u2014 command-line template parsing in wextract.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:96",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The push 0x5B / push 0x5D operands are ASCII bracket characters used to parse IExpress directive tokens. Not an evasion \u2014 wextract has no confirmed anti-analysis in its .text per analyst reports."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Generic `test eax,eax ; je rel32` long-form success check. Hits include after OpenProcessToken, after GetFileVersionInfoSizeA, after 0x402773, etc. \u2014 all legitimate Win32 return-value checks.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "36 hits demonstrate this is the universal MSVC success-branch idiom. Bypassing them perturbs normal Win32 error handling; none are anti-debug/anti-VM gates per analyst findings."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Indirect call through IAT slot \u2014 used throughout the binary for EVERY Win32 import (_vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, etc.).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "static/10_reporting_draft.md:16",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches the ubiquitous `call [IAT]` sequence. 64 hits means it tags nearly every import call \u2014 skipping any would break core functionality, not bypass evasion."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "50 FF 15 ?? ?? ?? ?? 53",
+          "hit_count": 1,
+          "semantic_interpretation": "push eax ; call [IAT:KERNEL32!CloseHandle] ; push ebx \u2014 at 0x004061F0, sandwiched between CloseHandle and ExitProcess. Standard process-exit cleanup.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004061F1: call dword ptr [0x40a088]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The single hit is the CloseHandle/ExitProcess teardown at the end of the main extraction routine. Not an evasion check; skipping it would leak a handle before ExitProcess."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 74 ?? 8B 45 ??",
+          "hit_count": 3,
+          "semantic_interpretation": "test eax,eax ; je short ; mov eax,[ebp-X]. The three sites check return values of (a) Cabinet.dll!ordinal_21 (FDICopy/cab extraction success), (b) KERNEL32!GetDiskFreeSpaceA, (c) an internal helper at 0x407120. These are resource/space checks for the IExpress extractor, not evasion gates.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x00404F80: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:16",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Cabinet ordinal_21 is cab-file enumeration; GetDiskFreeSpaceA is disk-space sizing; both are core SFX functionality. Analyst did not flag any of these as evasion. Skipping the branches would break extraction, not bypass anti-analysis."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B 45 ?? 8B 4D ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Two consecutive stack-local loads \u2014 no hits.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Weaponized Microsoft IExpress SFX dropper (wextract.exe variant)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_vm (Capa T1497.001 Xen strings \u2014 likely in embedded cabinet payload, not in wextract .text)",
+        "evidence": "static/05_behavior_hypotheses.md:96; static/10_reporting_draft.md:177"
+      },
+      {
+        "evasion": "anti_debug (SEH_Save/SEH_Init YARA matches \u2014 analyst concluded these are standard MSVC __SEH_prolog4/epilog4, NOT intentional anti-debug)",
+        "evidence": "static/10_reporting_draft.md:32; symbolic/06_hypothesis_verification.md:67"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "11ab13181f22fd2a03912c60c42be9dccc9f1bb6621dc5b366032401f33c665a"
+}

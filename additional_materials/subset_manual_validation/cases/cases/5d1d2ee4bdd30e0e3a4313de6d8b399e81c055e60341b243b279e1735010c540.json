@@ -1,0 +1,63 @@
+{
+  "rules": [
+    {
+      "iteration": 0,
+      "model": "llama3.1_8b",
+      "prompt_version": "v2",
+      "yar_file": "llama3.1_8b_v2_iter0.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; je rel32 ; mov eax,[ebp+?] \u2014 generic zero-test then long conditional jump, a very common compiler-emitted branch.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern has zero byte-exact hits in the on-disk PE image. No disassembly to classify; cannot constitute a bypass of anything."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8 ; pop edx ; mov ecx,esi ; call <strchr-like helper> ; test eax,eax \u2014 passing a single character (0x2e='.', 0x5b='[', 0x5d=']') as edx and a string pointer in ecx to a character-search helper, then testing the return value. This is IExpress command-line / filename parsing logic (scanning for '.', '[', ']' delimiters), not any evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "static/05_behavior_hypotheses.md:16",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All six hits sit in FUN_004018xx / FUN_004060xx argument-parsing routines feeding into KERNEL32!CompareStringA; the immediates are ASCII punctuation (0x2e, 0x5b, 0x5d). The analyst identified this region as IExpress CLI switch parsing (FUN_00405c9e) \u2014 there is no anti-debug/anti-VM semantics. Skipping the subsequent JE only perturbs parser control flow."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF D7 ?? ?? ?? ?? ?? ?? ??",
+          "hit_count": 24,
+          "semantic_interpretation": "`call edi` \u2014 a generic indirect call through register edi. In the two real code-section hits (0x402C43, 0x406C62) edi holds a resolved function pointer (preceded by a call through IAT slot 0x40a288, the dynamic-resolution helper). The remaining hits fall inside the .rsrc cabinet payload and disassemble as FP / legacy instructions, i.e. data false-positives.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00402C43: call edi",
+          "analyst_citation": "static/05_behavior_hypotheses.md:55",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The two valid text-section matches are ordinary indirect calls to GetProcAddress-resolved helpers used by the IExpress loader (e.g., DoInfInstall dispatch path noted in hypothesis #5). No PEB/NTDLL anti-debug query, no timing read, no VM artifact compare precedes or follows the call. The other 22 hits are in .rsrc data and disassemble as junk (in eax,dx ; loopne ; fstpnce etc.). Skipping the call would break the installer but bypasses no evasion gate."
+        }
+      ]
+    }
+  ],
+  "sha256": "5d1d2ee4bdd30e0e3a4313de6d8b399e81c055e60341b243b279e1735010c540",
+  "sample_assessment": {
+    "malware_family": "IExpress SFX wrapper (wextract.exe identity; contains UPX-packed and XOR-obscured resource payload)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "SEH-based exception handling \u2014 explicitly evaluated and ruled out as anti-debug; concluded to be legitimate MSVC __SEH_prolog4/epilog4 usage",
+        "evidence": "symbolic/06_hypothesis_verification.md:117 and symbolic/07_symbolic_report.md:21 \u2014 'no anti-debug, no surveillance'; no IsDebuggerPresent / NtQueryInformationProcess / RDTSC patterns observed in SEH handler"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  }
+}

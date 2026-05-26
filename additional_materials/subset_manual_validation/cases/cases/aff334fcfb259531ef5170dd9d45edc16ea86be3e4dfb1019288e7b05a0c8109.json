@@ -1,0 +1,111 @@
+{
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v2_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B",
+          "hit_count": 4,
+          "semantic_interpretation": "test eax,eax ; je rel32 ; mov ... \u2014 generic success-check on the return value of a preceding CALL, followed by a conditional jump that skips a block if zero. First hit at 0x004032F4 is testing the return of USER32!GetDlgItemTextA (dialog UI); second hit 0x00403DB4 tests a local helper call; the rest are plain error-path branches.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x004032F4: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Every matched site is a standard WinAPI/internal-call success check in a benign WExtract SFX. None of the targeted callsites (GetDlgItemTextA, an internal string helper, etc.) correspond to documented anti-debug/anti-VM/timing primitives. The analyst report only recorded SEH-based anti_debug hooks in FUN_00406a60 / FUN_00405c9e, which this pattern does not match. Skipping these branches would simply force error paths, not disable an evasion."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32 followed by `mov ecx, [ebp-8]` \u2014 a compiler-idiom epilogue/local-restore after a near call. Not present in this image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits; nothing to evaluate."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "0F 84 ?? ?? ?? ?? 5B",
+          "hit_count": 0,
+          "semantic_interpretation": "je rel32 ; pop ebx \u2014 generic function-epilogue-adjacent pattern. Not present in this image.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits; nothing to evaluate."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ??",
+          "hit_count": 64,
+          "semantic_interpretation": "test eax,eax ; je rel8 \u2014 the most generic x86 success-check idiom. 64 occurrences scattered throughout .text, covering calls to _vsnprintf, GetProcAddress, AllocateAndInitializeSid, GetTokenInformation, etc. All are ordinary error-path branches; none implement an evasion predicate.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00401729: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is too generic \u2014 64 hits indicate a compiler idiom, not an evasion fingerprint. Even the hit at 0x0040194A (after GetTokenInformation) is the normal API-failure branch used in the documented privilege-manipulation path for Windows shutdown, not an anti-analysis check. Skipping these branches does not disable any gating check \u2014 it just forces error flows and would likely destabilise execution."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Bare `call rel32` \u2014 matches every intra-module near call in the binary. No semantic predicate at all.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x004016A1: call 0x401781",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "A 5-byte near-call opcode with fully wildcarded operand is functionally equivalent to `grep 'call'` \u2014 it cannot target a specific evasion. First-five disassembled hits are ordinary helper invocations (vsnprintf helpers, CRT teardown `call 0x406ce0`). Classifying this as a bypass would force NOPs over every intra-module call, breaking execution rather than bypassing an evasion."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax ; je rel32 \u2014 generic long-jump success-check idiom. 36 hits across error-handling paths. First shown hit tests OpenProcessToken (the benign shutdown-privilege path documented in hypothesis #4); others guard GetFileVersionInfoSizeA, GlobalAlloc, etc.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All observable sites are canonical Win32 API return-value checks. The OpenProcessToken/GetTokenInformation sequence corresponds to the shutdown-privilege enabling that the symbolic layer REFUTED as a privilege-escalation evasion (combined report row 4). No anti-debug/anti-VM/timing semantics are present. The manual pipeline's only recorded evasion (SEH_Save/SEH_Init anti_debug in FUN_00406a60/FUN_00405c9e) is not addressed by this byte pattern either."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress/WExtract SFX wrapper (wextract.pdb) \u2014 benign-shape carrier with suspicious capabilities (RunOnce persistence, PendingFileRenameOperations, privilege/token manipulation); embedded cabinet not yet extracted, so family-level payload attribution pending",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (SEH-based)",
+        "evidence": "static/10_reporting_draft.md:86 \u2014 YARA matched `SEH_Save` and `SEH_Init`; Ghidra flagged `SEH_prolog4` / `EH_epilog3` injection warnings in FUN_00406a60 and FUN_00405c9e"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "aff334fcfb259531ef5170dd9d45edc16ea86be3e4dfb1019288e7b05a0c8109"
+}

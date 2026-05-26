@@ -1,0 +1,76 @@
+{
+  "rules": [
+    {
+      "iteration": 2,
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "yar_file": "qwen3_latest_v0_iter2.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 3,
+          "semantic_interpretation": "Classic x86 function prologue: push ebp; mov ebp, esp; push dword ptr [ebp+8]. All three hits are standard stdcall/cdecl function entries pushing the first argument before a call. 0x0040806E wraps DeleteFileA; 0x00409820 wraps an internal thunk; 0x0040B7BC wraps ExitProcess. None of these call sites contain timing, PEB, anti-debug, VM artifact, or sandbox check instructions.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040806E: push ebp",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is a pure boilerplate MSVC function prologue (push ebp / mov ebp,esp / push arg0). Skipping the six bytes would corrupt the stack frame but does not defeat any evasion check: the surrounding code merely calls DeleteFileA / ExitProcess wrappers, not IsDebuggerPresent, rdtsc, GetTickCount, PEB checks, or VMdetection. The analyst's documented evasions (timing loop in FUN_0040559e, SEH anti-debug, TEA blob) are at completely different VAs (0x0040559e region) and do not involve these prologues."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic indirect IAT call: call dword ptr [imm32]. The five inspected hits resolve to KERNEL32!GetLocaleInfoA, CreateFileMappingA, OpenEventW, GetCurrentProcess, and an unrelated adc-encoded false hit at 0x004044BB (mid-instruction overlap with GetModuleHandleA IAT data). While GetLocaleInfoA touches the 'queries_locale_api' CAPE signature category, a raw `FF 15` opcode with four wildcard bytes matches *every* IAT call in the PE and cannot be said to target locale/keyboard/mouse evasion specifically.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00404CCE: call dword ptr [0x401040]",
+          "analyst_citation": "static/10_reporting_draft.md:231",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "`FF 15 ?? ?? ?? ??` is the opcode for every indirect absolute IAT call in a 32-bit PE. With 64 hits across the entire .text section (including a false overlap hit at 0x004044BB), this pattern cannot selectively bypass any evasion check. GetLocaleInfoA is part of the system-fingerprinting cluster the analyst noted (H3), but the analyst never classified it as an evasion primitive \u2014 only as reconnaissance. Skipping every IAT call would break the binary entirely, not bypass a gate; this is pure control-flow plumbing."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? 59",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic cdecl call + stack cleanup: call rel32 ; pop ecx (removing one pushed argument). All five inspected hits (0x00404456, 0x00405EFE, 0x00405F9A, 0x00405FD6, 0x00406056) are ordinary internal subroutine calls (memory allocation helpers, stdcall wrappers) with a single-arg stack adjustment \u2014 boilerplate MSVC codegen.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00405EFE: call 0x407315",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "`E8 ?? ?? ?? ?? 59` is the default cdecl calling convention footprint in MSVC-compiled x86 \u2014 a relative call followed by `pop ecx` to clean one argument. 64 hits confirm it is compiler boilerplate, not an evasion marker. None of the inspected target functions (0x407315, 0x407a2b, 0x404483) are IsDebuggerPresent/rdtsc/PEB/time-probe helpers; they are string/heap wrappers. Skipping these bytes damages program flow generically and does not bypass the analyst-documented timing loop (at FUN_0040559e lines 101\u2013108) nor the SEH anti-debug install (line 173)."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "sha256": "5befd3bd2a2aea2e5958b060fdae10fb36ac281cd10620e61f42b2dc139f81e5",
+    "malware_family": "Anti-analysis loader/dropper (VS2010-compiled; TEA-encrypted stack blob; SEH anti-debug; InternalName=devildance.exe)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "timing_check",
+        "evidence": "static/05_behavior_hypotheses.md:26 \u2014 38,222,897-iteration busy-wait (iVar2 = 0x2443831) at FUN_0040559e lines 101\u2013108"
+      },
+      {
+        "evasion": "anti_debug",
+        "evidence": "static/10_reporting_draft.md:242 \u2014 IsDebuggerPresent @ 0x00401144 imported; SEH overwrite via PTR_Unwind_0041272a_004426c4 registered at FUN_0040559e line 173"
+      },
+      {
+        "evasion": "opaque_predicate",
+        "evidence": "static/05_behavior_hypotheses.md \u2014 dead-code decoy gated by DAT_0056fd64 == 0x9e at FUN_0040559e line 76 (capa-inflation decoy)"
+      },
+      {
+        "evasion": "integrity_check",
+        "evidence": "static/10_reporting_draft.md:44 \u2014 SEH_Save/SEH_Init YARA matches corroborate anti-debug manipulation via unwind-handler overwrite"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "5befd3bd2a2aea2e5958b060fdae10fb36ac281cd10620e61f42b2dc139f81e5"
+}

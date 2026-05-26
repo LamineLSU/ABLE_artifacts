@@ -1,0 +1,71 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 8D 95 F0 FE FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / je +0x12 / lea edx,[ebp-0x110] \u2014 would have been a post-call success check followed by loading a stack buffer pointer, but no instances exist in this binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hit)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern produced 0 byte-exact hits in the on-disk image, so it cannot bypass anything in this sample."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic x86 indirect call through an absolute IAT slot (`call dword ptr [imm32]`). All 64 hits land on ordinary import thunks: _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, OpenProcessToken, GetTokenInformation, GetFileVersionInfoSizeA, GlobalAlloc, etc. None of these sites are gated by a debugger/VM/timing predicate.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:137",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern matches the textbook MSVC import-call encoding and fires at every IAT call in the binary. Skipping these instructions would only break ordinary API invocation, not bypass an evasion check. The analyst pipeline never identified any of these sites as evasion logic."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Generic `test eax,eax ; je rel32` \u2014 standard MSVC pattern for branching on a return value of the immediately preceding instruction. Inspected hits are post-call success checks on benign IExpress code paths (OpenProcessToken result, GetFileVersionInfoSizeA result, GlobalAlloc result, internal helper FUN_402773 result). Not predicated on any debugger/VM/timing source.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:118",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All sampled hits implement plain return-code success checks for ordinary Windows APIs invoked by the IExpress wextract host (token acquisition, version-info query, global allocation). Symbolic analyst noted explicitly that no conditional branch is predicated on debugger/VM detection results. Skipping any of these je-rel32 edges only perturbs error handling, not an evasion gate."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress (wextract.exe) self-extracting archive host \u2014 embedded Cabinet payload not yet extracted; outer binary is the legitimate-looking SFX engine compiled 2022-05-24.",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (SEH-based YARA hits SEH_Save/SEH_Init flagged, but assessed as MSVC compiler artifacts)",
+        "evidence": "static/05_behavior_hypotheses.md:137; static/10_reporting_draft.md:124"
+      },
+      {
+        "evasion": "process_check (analysis-tool process-name discovery \u2014 capa MBC B0013.001, planned string search for OllyDbg/x64dbg/Wireshark/procmon)",
+        "evidence": "static/05_behavior_hypotheses.md:142"
+      },
+      {
+        "evasion": "anti_vm (explicitly checked and refuted \u2014 angr CFG shows no debugger/VM-predicated branch)",
+        "evidence": "symbolic/06_hypothesis_verification.md:118"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "f4e5103746728e49e2aad05ffc1f61d58a9f61071a822642779d5980d001e54f"
+}

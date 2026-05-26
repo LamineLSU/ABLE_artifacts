@@ -1,0 +1,67 @@
+{
+  "rules": [
+    {
+      "iteration": 2,
+      "model": "qwen3_latest",
+      "yar_file": "qwen3_latest_v1_iter2.yar",
+      "prompt_version": "v1",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Generic `test eax, eax ; je rel32` idiom. At the 5 sampled sites it follows standard API/function returns (OpenProcessToken, GetFileVersionInfoSizeA, internal calls) and branches to error-handling. This is textbook C compiler output for checking a return/HRESULT, not an evasion check. 36 hits across the binary confirms it is generic return-value plumbing emitted pervasively by MSVC.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:97",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The analyst's angr-based verification explicitly concluded 'no anti-VM, anti-debug, or timing checks in the stub' and that YARA SEH matches are standard MSVC SEH. Every hit inspected sits immediately after a legitimate Win32 API call (OpenProcessToken for SeShutdownPrivilege acquisition, GetFileVersionInfoSizeA, GlobalAlloc/GlobalLock) performing return-code validation. Skipping the je would let the success path execute with NULL/zero handles, causing crashes rather than bypassing an evasion gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 15,
+          "semantic_interpretation": "Sequence `mov ecx, esi ; call rel32 ; test eax, eax` - thiscall dispatch where esi holds the object pointer, followed by a BOOL/HRESULT return-value test. The hits land in IExpress path/string helper routines (e.g., 0x4047xx uses CompareStringA after; 0x4055xx is the RemoveDirectoryA cleanup path; 0x4056xx is GetTempPathA-driven temp-dir setup). Standard MSVC thiscall pattern with 15 sites -- not an evasion marker.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BCA: mov ecx, esi",
+          "analyst_citation": "static/10_reporting_draft.md:20",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The analyst's report characterizes this sample as a genuine Microsoft IExpress wextract.exe stub (wextract.pdb, Rich header, standard MSVC compilation). The `mov ecx, esi ; call ; test eax, eax` pattern is the canonical MSVC idiom for calling a member function on an object held in esi and branching on its return. Every inspected site is in ordinary string/path/temp-dir handling code. No API in the vicinity is a known anti-debug/anti-VM primitive (CompareStringA, RemoveDirectoryA, GetTempPathA are standard installer operations)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern `test eax, eax ; call rel32` -- zero byte-exact hits found on disk. No sites to evaluate.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor reports 0 hits; the pattern does not appear in the image. Nothing for ABLE to skip, so by definition it cannot bypass an evasion check."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress dropper stub (Microsoft wextract.exe) delivering two embedded payloads (fUE02eq.exe, dxW37PQ.exe)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (dismissed as false-positive)",
+        "evidence": "static/05_behavior_hypotheses.md:115 - YARA SEH_Save/SEH_Init matches flagged but ruled standard MSVC SEH in static/10_reporting_draft.md:20 and symbolic/06_hypothesis_verification.md:96-97"
+      },
+      {
+        "evasion": "anti_vm (not present in stub; flagged for payload follow-up only)",
+        "evidence": "static/05_behavior_hypotheses.md:122 - [P1] Check payloads for dedicated anti-analysis/anti-VM routines"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "e06c1a25f410a6972c240917a79dac1e621b96ae543df4eba6fcbde30d1b14c7"
+}

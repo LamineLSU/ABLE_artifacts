@@ -1,0 +1,163 @@
+{
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v0_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "6A 5B 5A 8B CE E8 25 05 00 00",
+          "hit_count": 1,
+          "semantic_interpretation": "push 0x5B ('['); pop edx; mov ecx, esi; call 0x40667f. This pushes the ASCII code for '[' into edx and invokes a helper (likely a string-scan/strchr-style routine on the 'esi' object) to check whether the argument string contains brackets. The pattern recurs with ']' (0x5D) immediately after. It is plain command-line/string token parsing, not any evasion gate.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00406150: push 0x5b",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:94",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single site in a bracket-parsing helper. Analyst explicitly states no debugger/VM/timing checks are present. Skipping this sequence would only corrupt command-line tokenization, not disable an evasion check."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax, eax ; je +0x12 ; push 0x5B. Generic 'was-the-last-call-zero?' short-branch leading into the next bracket probe described above. Pure boolean error/empty-string check, not an anti-analysis gate.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "symbolic/07_symbolic_report.md:65",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Standard `test/je` after a C-runtime-style helper return. Report line 65 explicitly lists defensive evasion as NOT PRESENT; this is token-parsing plumbing."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B 85 F0 FE FF FF",
+          "hit_count": 2,
+          "semantic_interpretation": "mov eax, dword ptr [ebp - 0x110]. A stack-frame local load of a previously-stored parser state/handle. Appears twice in the same tokenizer function. No compare/branch on timing, PEB, or process attributes.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 94,
+          "disasm_anchor": "0x004061AB: mov eax, dword ptr [ebp - 0x110]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pure local-variable reload; skipping it would break program state without bypassing any evasion."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax, eax ; je rel32. The canonical Win32 error-return check pattern emitted after essentially every API call (OpenProcessToken, GetTokenInformation, GetFileVersionInfoSizeA, GlobalAlloc, GlobalLock, etc. in the first five hits). It tests the API's return value and jumps to an error/cleanup path on zero. With 36 hits spanning dozens of unrelated callers this is generic error plumbing.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 96,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:94",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Every hit sits immediately after a benign Win32 API (OpenProcessToken for shutdown privilege, GetFileVersionInfoSizeA, GlobalAlloc/Lock, etc.) and branches to the standard failure cleanup. None of them implement anti-debug/VM/timing semantics."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "53 FF 15 ?? ?? ?? ??",
+          "hit_count": 23,
+          "semantic_interpretation": "push ebx ; call dword ptr [imm32]. The trailing argument push followed by an indirect IAT call. Hits cover _vsnprintf, LocalAlloc, GetProcAddress and many other ordinary Win32 APIs. This is the standard calling-convention emission for any IAT invocation with ebx as the last argument, not an evasion-specific sequence.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Generic IAT-call plumbing. Skipping the argument push + call would simply break every affected API invocation; none of the resolved targets are anti-analysis primitives (no IsDebuggerPresent/RDTSC/CPUID etc., confirmed by analyst import list)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "0F 84 ?? ?? ?? ?? E8 ?? ?? ?? ??",
+          "hit_count": 3,
+          "semantic_interpretation": "je rel32 ; call rel32. A conditional forward jump followed by a relative call. Only 3 site hits, each inside FUN_00402F40-ish dispatcher where DAT_00408a38 / DAT_00409a34 (IExpress /Q /R command-line flags per analyst H4) gate calls to extractor helpers. No timing/PEB/API-based evasion primitive is invoked.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00402F66: je 0x403041",
+          "analyst_citation": "symbolic/07_symbolic_report.md:34",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The guarded callees at 0x403a3f/0x405164/0x4055a0 are the IExpress RUNPROGRAM/POSTRUNPROGRAM dispatch helpers driven by the /Q: /R: command-line flags, not anti-analysis checks. Analyst hypothesis H4 attributes these flag-gated branches to DoInfInstall / runprogram dispatch."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 25 05 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Full-length variant of gemma3 pattern0+pattern1 concatenated. Does not match on disk (the intervening bytes differ at run time / the pre-processor reports 0 hits).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits reported by the byte-exact scan; nothing to bypass."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "0F 84 33 FD FF FF 8D 95 F0 FE FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "Long-range je followed by lea edx, [ebp-0x110]. Not present in the binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "call dword ptr [imm32] - every single indirect IAT call in the PE. First five hits resolve to _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, and an unresolved pointer. This is the universal x86 IAT invocation opcode, the most generic possible 'match'.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 99,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Matches every IAT call in the binary without targeting any evasion-specific API. None of the top imports (per analyst) are anti-debug/VM/timing primitives; skipping these would simply crash the extractor by eliminating all Win32 calls."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress / WExtract self-extracting installer (delivery wrapper; Cabinet payload unextracted)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "none_documented",
+        "evidence": "symbolic/07_symbolic_report.md:65 - 'Defensive evasion (active) | NOT PRESENT - no debugger detection, no VM checks, no timing anti-analysis'"
+      },
+      {
+        "evasion": "reboot-trigger side-channel (not anti-analysis)",
+        "evidence": "symbolic/07_symbolic_report.md:34 - sub_403fef checks for 0xAA high byte in Cabinet payload exit code and forces reboot; this is standard IExpress behavior, not an anti-analysis gate"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "e74b10a21d7ae285eff92e57772cc6af478d036a0cdd4b52eabbdcc11ce13c2a"
+}

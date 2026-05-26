@@ -1,0 +1,207 @@
+{
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "No byte-exact matches in the on-disk image; pattern not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern had 0 hits; nothing to bypass."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "75 0C ?? ?? ?? ??",
+          "hit_count": 22,
+          "semantic_interpretation": "Generic short `jne rel8` followed by 4 arbitrary bytes. First hit at 0x401FCD is the reboot-path check after `cmp word ptr [0x409a40], 0` (SHOWWINDOW/reboot flag read from cabinet directive) gating ExitWindowsEx; remaining hits are standard IExpress/WExtract return-value branches (lstrcmpA result, FUN_0040468f result). No anti-debug/anti-VM semantics.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00401FCD: jne 0x401fdb",
+          "analyst_citation": "static/05_behavior_hypotheses.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 22 hits are short-form jne branches after normal API/return-value tests (lstrcmpA, FUN_0040468f, cabinet directive compares). Skipping them would perturb WExtract installer flow, not bypass any anti-analysis gate. Analyst explicitly documents zero anti-analysis in this binary (wextract.pdb)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`call dword ptr [imm32]` \u2014 any indirect IAT call. Hits resolve to msvcrt!_vsnprintf, kernel32!LoadLibraryA, GetProcAddress, advapi32!AllocateAndInitializeSid, etc. All are ordinary imported API calls.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches every IAT call in the image. Skipping any indirect call would just break the installer; none of the resolved imports are anti-debug/anti-VM (no IsDebuggerPresent, NtQuery*, GetTickCount chain, CPUID wrapper, etc.)."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v0_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "`test eax,eax ; je +0x12 ; push 0x5B` \u2014 0x5B is ASCII '['. Sits inside a character-search loop (calls FUN_0x40667f with push 0x5B/0x5D = '['/']'), part of command-line argument/bracket scanner in FUN_00405c9e/FUN_0040617x. Pure string parsing.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit inside a bracket-character scanner. Skipping the `je` would break switch-string parsing, not disable an evasion check. No timing/debugger/VM artefact in scope."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B",
+          "hit_count": 4,
+          "semantic_interpretation": "`test eax,eax ; je rel32 ; mov \u2026` \u2014 generic error-return check. Hits are after GetDlgItemTextA (installer prompt), FUN_00401ae8 (command-string resolver from cabinet), and the bracket-scanner. All are WExtract installer control flow, not evasion gates.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 87,
+          "disasm_anchor": "0x004032F4: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All four hits are ordinary API/helper return-value checks in documented WExtract code paths (dialog text read, cabinet directive resolver). Forcing the branch would only corrupt installer state."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 85",
+          "hit_count": 2,
+          "semantic_interpretation": "Extension of pattern1 requiring the next instruction to be a `mov reg, [ebp\u00b1disp32]` form. Hits at 0x405A19 and 0x4061A3 land inside the same bracket/quote tokenising code.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x004061A3: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same string-parsing context as pattern0; no evasion semantics."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v1_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Generic `test eax,eax ; je rel32` error-return check. Hits include post-OpenProcessToken (token elevation probe for installer admin check), post-GetFileVersionInfoSizeA, post-GlobalAlloc/GlobalLock, post-FUN_004066c8 (bracket scan). None match documented anti-debug, anti-VM, or timing primitives.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "OpenProcessToken + GetTokenInformation at 0x4018F2/0x40190A is a standard installer admin/token-elevation check (UAC-aware wextract). Other hits are generic alloc/version-info success checks. Skipping them destabilises the installer rather than bypassing evasion."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A 5B 5A 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 2,
+          "semantic_interpretation": "`push 0x5B ; pop edx ; mov ecx,esi ; call rel32` \u2014 calls char-search helper FUN_0040667f with edx='[' (0x5B). Part of command-line bracket tokeniser in FUN_0x40617x.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x00406150: push 0x5b",
+          "analyst_citation": "static/05_behavior_hypotheses.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Two hits feeding the same '[' character to a search helper. This is documented IExpress command-line parsing, not evasion."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "0F 84 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Any 6-byte near `je rel32`. Matches every long conditional-zero branch in .text. Purely generic control flow.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 96,
+          "disasm_anchor": "0x004018FA: je 0x4019c9",
+          "analyst_citation": "static/05_behavior_hypotheses.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is the opcode of every near `je` in the image; hits are post-API success checks (OpenProcessToken, GetFileAttributesA, LocalAlloc, FUN_00406x) \u2014 no evasion semantics."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 20,
+          "semantic_interpretation": "`call rel32 ; test eax,eax ; je rel32` \u2014 canonical helper-returns-0 branch. Hits cover char-scan helper (FUN_0x4066c8), cabinet path resolver, CreateEventA wrapper, and orchestrator stage guards. None are debugger/VM/timer primitives.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00402F48: call 0x4051e5",
+          "analyst_citation": "static/05_behavior_hypotheses.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 20 hits are success-check branches on internal helper returns within documented WExtract orchestration. Analyst confirms no anti-analysis in entry/orchestrator code."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Identical to gemma3_12b_v1_iter2 pattern0 \u2014 generic `test eax,eax ; je rel32` across post-API/helper checks.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same 36 hit sites as other rule; all are generic return-zero jumps across OpenProcessToken, GlobalAlloc/Lock, GetFileVersionInfoSizeA, etc. Not evasion-shaped."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`call dword ptr [imm32]` \u2014 any indirect IAT call. Targets enumerated include _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, and other standard installer APIs.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:32",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Matches every IAT call; none resolve to known anti-debug/anti-VM APIs (no IsDebuggerPresent, CheckRemoteDebuggerPresent, NtQueryInformationProcess, GetTickCount/QueryPerformanceCounter pair, CPUID wrapper)."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress WExtract SFX installer (wextract.pdb); benign framework wrapping an unknown embedded cabinet payload",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "none \u2014 analyst explicitly states no anti-analysis in the framework entry/orchestrator",
+        "evidence": "static/05_behavior_hypotheses.md:32 \u2014 'FUN_00406a60 entry point contains zero anti-analysis or network initialisation (no WSAStartup, no CreateThread before WinMain, no IsDebuggerPresent call observed)'"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "2688d2fd0c1c32a805b04f52c7f684d024783c6b0c4a7ab38cf055412cce6e99"
+}

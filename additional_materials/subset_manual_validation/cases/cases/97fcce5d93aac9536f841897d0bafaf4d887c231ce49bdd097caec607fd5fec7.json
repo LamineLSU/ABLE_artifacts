@@ -1,0 +1,83 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v3_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 75 08 E8 ?? ?? ?? ??",
+          "hit_count": 51,
+          "semantic_interpretation": "Generic 'push dword ptr [ebp+8]; call rel32' \u2014 pushes the first stack argument and forwards to another routine. All five inspected hits sit inside MSVC-style thin wrapper functions (push ebp; mov ebp,esp; push args; call sub; leave/ret) that proxy to internal helpers. No evasion-specific instructions in any hit window.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040559F: push dword ptr [ebp + 8]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "51 hits all match boilerplate forwarding wrappers (e.g., 0x40559F\u2192call 0x406329, 0x4055BD\u2192call 0x4063A6, 0x405658\u2192call 0x405591). These are CRT/MFC trampoline functions, not evasion checks. Skipping the call merely perturbs control flow inside library glue."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic indirect call through IAT slot ('call dword ptr [imm32]'). Matches every IAT-mediated import call in the binary. Sample hits resolve to KERNEL32!Sleep, GetModuleHandleA, GetProcAddress, MultiByteToWideChar, ExitProcess and an internal trampoline at 0x438C08. One hit (0x4015D0) does land on the Sleep(0) inside FUN_00401000 that the analyst identified as the second timing-evasion check, but 63/64 hits are unrelated import calls.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 80,
+          "disasm_anchor": "0x004015D0: call dword ptr [0x4110a4]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:63",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "The byte sequence is the universal 6-byte indirect-call opcode. While it incidentally covers the Sleep(0) timing-evasion call at 0x4015D0 (analyst-confirmed), the pattern is not selective \u2014 skipping every `FF 15 xx xx xx xx` in the binary would also nop GetProcAddress/MultiByteToWideChar/ExitProcess and break the program. This is generic IAT plumbing, not an evasion-targeted skip."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "Standard MSVC function prologue 'push ebp; mov ebp,esp; push dword ptr [ebp+8]' \u2014 entry frame followed by first-argument push. Both hits are at canonical function starts (0x4087B8 forwards to sub_40877A then negates/sbb result; 0x40945B forwards to sub_40942E then calls ExitProcess via IAT).",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x004087B8: push ebp",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches function prologues, not evasion logic. Skipping the prologue would corrupt the stack frame rather than bypass any anti-debug/anti-VM/timing check. The two hits are CRT-style helpers (one near _exit/ExitProcess plumbing, one a small wrapper)."
+        }
+      ]
+    }
+  ],
+  "sha256": "97fcce5d93aac9536f841897d0bafaf4d887c231ce49bdd097caec607fd5fec7",
+  "sample_assessment": {
+    "malware_family": "Process-hollowing loader targeting vbc.exe (likely .NET-stage injector; family unattributed)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "timing_check / anti_sandbox via Sleep(0) + 0x479BE counting loop in FUN_00403030",
+        "evidence": "static/05_behavior_hypotheses.md:49 and static/10_reporting_draft.md:21"
+      },
+      {
+        "evasion": "second Sleep-based timing check inside FUN_00401000 at basic block 0x4015CE",
+        "evidence": "static/05_behavior_hypotheses.md:63 (capa delay execution at 0x4015CE)"
+      },
+      {
+        "evasion": "third anti-sandbox timing check inside payload decryptor FUN_00401650 (~100M iterations) at 0x408513",
+        "evidence": "symbolic/06_hypothesis_verification.md:53 and symbolic/07_symbolic_report.md:37"
+      },
+      {
+        "evasion": "anti_debug via IsDebuggerPresent + SEH (anti_dbg/SEH_Save/SEH_Init YARA matches)",
+        "evidence": "static/05_behavior_hypotheses.md:74-88 and static/10_reporting_draft.md:20"
+      },
+      {
+        "evasion": "opaque_predicate FPU comparisons in FUN_00401700 (originally hypothesised as NaN anti-emulation, refuted)",
+        "evidence": "symbolic/07_symbolic_report.md:142-144 and symbolic/06_hypothesis_verification.md:138-165"
+      },
+      {
+        "evasion": "stackstring/runtime API resolution obfuscation (anti-static-analysis)",
+        "evidence": "static/05_behavior_hypotheses.md (H5) \u2014 capa contain obfuscated stackstrings at 0x4026B1"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  }
+}

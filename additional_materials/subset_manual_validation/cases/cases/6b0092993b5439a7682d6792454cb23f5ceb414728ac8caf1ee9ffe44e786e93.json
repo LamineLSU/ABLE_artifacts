@@ -1,0 +1,223 @@
+{
+  "sha256": "6b0092993b5439a7682d6792454cb23f5ceb414728ac8caf1ee9ffe44e786e93",
+  "sample_assessment": {
+    "malware_family": "IExpress SFX (wextract.exe) / unknown inner payload",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (negative finding \u2014 none present)",
+        "evidence": "static/05_behavior_hypotheses.md:81 \u2014 No IsDebuggerPresent, timing checks, or VM-detection patterns found in any of the three decompiled functions"
+      },
+      {
+        "evasion": "timing (GetTickCount reference)",
+        "evidence": "combined/combined_report.md:351 - GetTickCount"
+      },
+      {
+        "evasion": "SEH (benign MSVC exception handling, not anti-debug)",
+        "evidence": "static/10_reporting_draft.md:28 \u2014 SEH frame installed via __SEH_prolog4/__SEH_epilog4 (YARA SEH_Save/SEH_Init \u2014 not anti-debug; standard MSVC exception handling)"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v2_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [],
+      "rule_verdict": "UNCONFIRMED"
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8; pop edx; mov ecx, esi; call helper; test eax, eax \u2014 the pushed imm8 values are ASCII punctuation (0x2e '.', 0x5b '[', 0x5d ']'). Hits sit inside a string/path parsing routine (call 0x4066c8 / 0x40667f is a strchr-like helper). Sequence of je after test eax is standard 'character found?' branch logic. Not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "static/10_reporting_draft.md:104",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Function parses file path / command-line characters (looking for '.', '[', ']'), not an anti-debug/anti-VM check. Matches IExpress path parsing observed in report."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic call/stack-adjust/test/jz composite not present on disk.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe reports 0 hits for this pattern."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "74 ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "3-byte je rel8 + trailing byte \u2014 nearly any 0x74 byte matches. Hits are overwhelmingly inside .rsrc / PE header bytes (see file_off 0x60, 0x1D9 etc.), not real jz opcodes. Even the genuine-code occurrences are plain 'je short' branches.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00000010: je 0x32",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is too short (1 opcode + 2 wildcards) and catches data/header bytes in .rsrc plus random je instructions. No evasion semantics."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax, eax; je +0x12; push 0x5b \u2014 inside the same character-scanning loop at 0x406170 where helper strchr returns, and if it does, control loops to test for ']'/'['. No anti-analysis semantics.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:104",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Branches over next character-search iteration in path parser; skipping would corrupt parsing logic, not bypass an evasion."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B",
+          "hit_count": 4,
+          "semantic_interpretation": "Generic test eax,eax; jz rel32; mov. Hits follow GetDlgItemTextA (UI input), a resource-read helper, and the character-scan loop. All are standard MSVC result-check idioms.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x004032F4: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:104",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Each hit is a zero-return check on a UI/string helper, not on an anti-debug/timing source."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 85",
+          "hit_count": 2,
+          "semantic_interpretation": "Same as pattern1 but the subsequent mov targets a stack local via [ebp+disp32]. Still generic result check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x004061A3: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:104",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits are at 0x405A19 and 0x4061A3 in the IExpress path parser, no evasion-specific semantics."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v3_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic test eax/any2byte/mov from stack \u2014 not on disk.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe reports 0 hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? B9 ?? ?? ?? ??",
+          "hit_count": 15,
+          "semantic_interpretation": "call rel32; mov ecx, imm32 \u2014 trivially common. The only in-code hit at 0x004051BB is call FUN_00406298 followed by loading ecx with constant 0x406380 (a helper function pointer), part of IExpress config reader. Other hits are in .rsrc data bytes, not real instructions.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004051BB: call 0x40468f",
+          "analyst_citation": "static/10_reporting_draft.md:104",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No evasion semantics; rsrc matches are non-code."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 57 26 00 00 C3 90 90 90 90 90 90",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32; ret; nop-pad thunk \u2014 not on disk.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe reports 0 hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Indirect IAT call (`call dword ptr [0x40Axxx]`). All hits are standard imported Win32 API calls: _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, CompareStringA, GetDlgItemTextA, etc. No evasion semantics \u2014 a blanket IAT-call pattern.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:81",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is the generic x86 indirect IAT call opcode; hits include normal MSVC/IExpress APIs. Skipping them disables legitimate import calls, not evasion checks."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 74 12 6A ??",
+          "hit_count": 2,
+          "semantic_interpretation": "test eax, eax; je +0x12; push imm8 \u2014 identical site as gemma pattern0; character-scan loop in path parser.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040615A: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:104",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Part of path-character search; no evasion."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0",
+          "hit_count": 2,
+          "semantic_interpretation": "call rel32; add esp, imm8; test eax, eax. Hits at 0x4070A1 and 0x4070BB sit in a PE-image helper that takes the image base 0x400000, walks the PE header (later shr eax, 0x1f; not eax; and eax, 1 on a section characteristics-style field). This looks like the __SEH RVA/section lookup helper used by MSVC SEH, previously flagged as SEH_Save/SEH_Init in YARA and explicitly ruled benign by the analyst.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 80,
+          "disasm_anchor": "0x004070A1: call 0x407120",
+          "analyst_citation": "static/10_reporting_draft.md:28",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The call/cleanup/test tuple is in SEH/PE-header plumbing used by MSVC runtime, explicitly reclassified as benign by the analyst; not an evasion check."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

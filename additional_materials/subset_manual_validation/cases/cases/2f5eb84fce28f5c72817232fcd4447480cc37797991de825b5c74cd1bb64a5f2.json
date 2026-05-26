@@ -1,0 +1,58 @@
+{
+  "sha256": "2f5eb84fce28f5c72817232fcd4447480cc37797991de825b5c74cd1bb64a5f2",
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress WExtract SFX (benign wrapper; payload unknown)",
+    "evasions_manual_pipeline_found": [],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Generic `test eax, eax ; je rel32` pattern \u2014 the standard MSVC idiom for checking the return value of a Win32 API (OpenProcessToken, GetFileVersionInfoSizeA, GlobalLock, etc.) and branching on failure. None of the sampled hits guard an anti-analysis check; they guard ordinary error paths for token/version/resource APIs in wextract.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern is the textbook MSVC return-value check `test eax, eax / je`. Hit at 0x004018F8 guards OpenProcessToken failure (token-privilege / SeShutdownPrivilege path, documented in H4 as standard wextract reboot behaviour). Hit at 0x0040294D guards GetFileVersionInfoSizeA; 0x00402935 guards an internal helper; 0x0040257A is on a char-parsing routine; 0x0040181A/0x00401855 guard LoadLibraryA/AllocateAndInitializeSid. None of the targeted APIs are anti-debug/anti-vm/timing primitives (no IsDebuggerPresent, NtQueryInformationProcess, CPUID, rdtsc, GetTickCount, PEB, CheckRemoteDebuggerPresent, VM artefact strings). Skipping the branch just forces both arms of a generic error test \u2014 pure control-flow perturbation, not a bypass of an evasion gate. The analyst report explicitly classifies the surrounding code as legitimate IExpress behaviour."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Six-byte indirect `call dword ptr [imm32]` \u2014 the canonical x86 IAT thunk. Every hit resolves to an import slot (msvcrt!_vsnprintf, KERNEL32!LoadLibraryA / GetProcAddress, ADVAPI32!AllocateAndInitializeSid, etc.). This is simply 'every imported API call in the binary' and targets no evasion-specific API.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern matches the universal IAT-call opcode `FF 15` and hits 64 times \u2014 virtually every imported call in wextract. The sampled targets (_vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, a stack-probe thunk) are build-time helpers and SID setup for the installer, all expected for IExpress. No anti-debug / anti-VM / timing import is targeted. Skipping an IAT call cannot 'bypass' an evasion because no evasion check is present here; it would simply break normal installer behaviour."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 74 07 50 FF 15 ?? ?? ?? ??",
+          "hit_count": 2,
+          "semantic_interpretation": "`test eax, eax ; je +7 ; push eax ; call [IAT]` \u2014 both hits invoke KERNEL32!CloseHandle on a global handle after loading it from [0x408588]. This is the well-known MSVC 'close-if-non-null' idiom used at process teardown / cleanup, not an evasion gate.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00402C93: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Both hits (0x00402C93 and 0x004061EC) resolve via [0x40a088] to KERNEL32!CloseHandle and immediately precede ExitProcess in the second case. The idiom is `if (hGlobal) CloseHandle(hGlobal);` \u2014 classic resource cleanup, not an opaque predicate or evasion check. Skipping the `je` would cause CloseHandle to be called on a NULL handle, perturbing cleanup without bypassing any anti-analysis logic. No timing/PEB/debugger/VM semantics present."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+{
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; je rel32; mov eax,[ebp+X] \u2014 generic MSVC compiled conditional with stack local reload. Zero hits on disk.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern produced 0 byte-exact hits in the PE image, so no actual instructions are skipped."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8; pop edx; mov ecx,esi; call <strchr-like helper>; test eax,eax. All six sites load character literals '.' (0x2E), '[' (0x5B), or ']' (0x5D) and scan the current string buffer (esi = this/string ptr) for that character, then branch on whether it was found. Surrounding code parses IExpress SED/INF config keys and compares tokens with CompareStringA \u2014 this is command-line / config string tokenisation, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "static/05_behavior_hypotheses.md:117",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The push/pop/test sequence is generic MSVC helper-call plumbing around a character search. No PEB, timing, debugger, VM artifact, or process enumeration is involved; it parses IExpress config strings (paths, bracketed section names). Skipping the test would only perturb string-parsing control flow, not bypass an evasion gate. The analyst's only anti-debug candidate (SEH_Save/Init) was already refuted as MSVC scaffolding."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 E8 C8 FF FF FF ?? ?? ?? ?? FF 15 AC B0 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "push [ebp+8]; call rel32; (4 wildcard bytes); call dword ptr [0x41B0AC] \u2014 IAT-style indirect call, but the absolute IAT address 0x0041B0AC is outside this image's IAT range (.idata @ 0x40A000\u20130x40B200), so the pattern cannot match.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits; the hard-coded IAT VA in the pattern does not exist in this PE."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v0_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; je rel32; mov eax,[ebp-4] \u2014 generic zero-check followed by reload of a stack local. Pattern does not occur byte-exactly in the image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1; je +0x12; mov ecx,[ebp-8] \u2014 very generic switch/compare pattern. Not present in the image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax, 0x1000; jb rel32 \u2014 looks like a small-allocation / small-size fast path check (size threshold of 4KB). Not present in the image.",
+          "targets_evasion": "memory_check",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk; even if present, a 0x1000 size compare is usually a heap/allocator fast-path, not an evasion primitive."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "wextract.exe (Microsoft IExpress self-extracting cabinet engine; possibly repackaged \u2014 IsPacked YARA hit, no valid Authenticode)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (SEH_Save/SEH_Init YARA match)",
+        "evidence": "static/05_behavior_hypotheses.md:117 \u2014 later REFUTED as MSVC scaffolding in symbolic/06_hypothesis_verification.md:19"
+      },
+      {
+        "evasion": "process_check (references to analysis-tool strings per Capa B0013.001)",
+        "evidence": "static/05_behavior_hypotheses.md:124; symbolic/06_hypothesis_verification.md:149 (search for procmon/wireshark/ollydbg/x64dbg/idaq/windbg/fiddler \u2014 no strings found, refuted)"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "9c31f5ab8d64f1b2050dc91ce4f1c1e7d776409d084f433ed2a7469ea2449532"
+}

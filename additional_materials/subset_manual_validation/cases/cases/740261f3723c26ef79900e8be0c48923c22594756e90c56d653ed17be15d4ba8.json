@@ -1,0 +1,179 @@
+{
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v1_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "Classic MSVC hotpatchable function prologue: `mov edi,edi; push ebp; mov ebp,esp` followed by `push [ebp+8]` to forward the first argument. This is the standard entry shape produced by /hotpatch-aware MSVC for every exported/API wrapper function. No comparison, no timing read, no PEB access.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00403E76: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits at 0x403E76 and 0x408CD0 disassemble to a generic MSVC function prologue immediately followed by an argument push. The instructions preceding the first hit are a prior function's `ret`, so this is pure function boundary plumbing. The second hit lies inside misaligned disassembly (mid-instruction). Skipping these bytes would merely perturb function entry, not bypass any evasion check."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "55 8B EC FF 75 08 E8 C8 FF FF FF 59",
+          "hit_count": 1,
+          "semantic_interpretation": "MSVC prologue (`push ebp; mov ebp,esp`) followed by a stdcall wrapper forwarding the single argument (`push [ebp+8]; call rel; pop ecx`). The called function 0x403E4B is an internal helper, not an evasion API.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00403E78: push ebp",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Generic thunk/wrapper shape: prologue + single-arg forwarding call + cleanup. The subsequent `call [0x4010c0]` is ExitProcess, but the matched bytes themselves encode entry plumbing only. No anti-debug, anti-VM, or timing primitive is present."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 AC B0 41 00 8B FF 55 8B EC",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern would encode `call dword ptr [0x41B0AC]` followed by an MSVC prologue. The address 0x41B0AC is outside the IAT region (IAT entries observed cluster around 0x40100x-0x40119x) and the sequence is not present on disk.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits reported by the probe. Nothing to bypass."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "Identical to gemma3_12b_v1_iter1/pattern0 \u2014 MSVC hotpatchable prologue plus first-argument push. No evasion semantics.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00403E76: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same two hit sites as the v1 rule; both are function-entry plumbing, not a check."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 E8 C8 FF FF FF 59 FF 75 08",
+          "hit_count": 1,
+          "semantic_interpretation": "stdcall wrapper body: `push [ebp+8]; call rel32; pop ecx; push [ebp+8]` \u2014 re-forwarding the same argument to a second callee. Standard compiler-generated wrapper shape.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00403E7B: push dword ptr [ebp + 8]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The hit sits inside the same wrapper function as pattern0 of the v1 rule. It merely concatenates two `push arg; call` sequences. Skipping these bytes perturbs flow but does not evade any anti-analysis gate."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 AC B0 41 00 8B FF 55 8B EC",
+          "hit_count": 0,
+          "semantic_interpretation": "Same unresolved IAT-style call + prologue as before; not present on disk.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe reports 0 hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [],
+      "rule_verdict": "UNCONFIRMED"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 75 08 E8 ?? ?? ?? ?? 59",
+          "hit_count": 24,
+          "semantic_interpretation": "`push [ebp+8]; call rel32; pop ecx` \u2014 the universal single-argument stdcall/cdecl forwarding sequence emitted throughout the MSVC CRT and in most wrapper functions. With 24 hits across the .text section it is a structural compiler idiom, not a targeted check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00403893: push dword ptr [ebp + 8]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "24 hits confirm this is a compiler-generated idiom. Example sites (0x403893, 0x403DA5, 0x403DB1, 0x403DD2, 0x403A98) all sit inside ordinary wrappers calling internal helpers (0x40554F, 0x406479, 0x403BD1, 0x4064EC). None precede a timing API, PEB read, or IsDebuggerPresent. Skipping these bytes would break CRT wrappers without evading any evasion gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "59 FF 75 08 FF 15 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "`pop ecx; push [ebp+8]; call dword ptr [imm32]` \u2014 cleanup from a previous stdcall followed by an IAT indirect call. At the sole hit the IAT target resolves to `KERNEL32!ExitProcess` at 0x4010C0, which is ordinary process termination, not an anti-analysis gate.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00403E87: call dword ptr [0x4010c0]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit inside the same wrapper region as the gemma patterns. The indirect call targets ExitProcess \u2014 terminating the process, not probing for a debugger/sandbox. Skipping this sequence merely skips an exit path; it does not bypass any check."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "Identical MSVC hotpatchable prologue + first-arg push as the gemma rules.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00403E76: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same two hit sites (0x403E76, 0x408CD0). Pure function-entry plumbing; no evasion semantics."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "PE32 dropper (XTEA-derived cipher, 204KB shellcode payload; anti-debug + opaque-predicate obfuscated per analyst report)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent + SEH-abuse patterns)",
+        "evidence": "static/05_behavior_hypotheses.md:33-47; static/10_reporting_draft.md:19,83"
+      },
+      {
+        "evasion": "timing_check (QueryPerformanceCounter/GetTickCount)",
+        "evidence": "static/05_behavior_hypotheses.md:43,50-52; combined/combined_report.md:114"
+      },
+      {
+        "evasion": "opaque_predicate (g_2c451f4 == N dead branches)",
+        "evidence": "symbolic/07_symbolic_report.md:12,54,75; combined/combined_report.md:292"
+      },
+      {
+        "evasion": "anti_vm",
+        "evidence": "combined/combined_report.md:556"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "740261f3723c26ef79900e8be0c48923c22594756e90c56d653ed17be15d4ba8"
+}

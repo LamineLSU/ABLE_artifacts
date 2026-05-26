@@ -1,0 +1,141 @@
+{
+  "sha256": "e600b012427e134b3289c2b2875eba4d93f75f88246f811ec5e55a38e29561b1",
+  "sample_assessment": {
+    "malware_family": "UPX-packed Windows dropper/loader (payload unknown; static stub only; suspected HTTP C2 implant based on leaked string ` HTTP C;`)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (candidate) / TLS callback pre-OEP",
+        "evidence": "static/05_behavior_hypotheses.md:72 H5: TLS callback invoked pre-OEP (tls_callback_0 @ FUN_007e2730 line 298); symbolic/07_symbolic_report.md:47 notes callback is NOP, H5 refuted"
+      },
+      {
+        "evasion": "software packing (UPX) / dynamic import resolution",
+        "evidence": "static/10_reporting_draft.md TF-01 UPX packing; H2 LoadLibraryA/GetProcAddress rebuild (only 4 static IAT entries)"
+      },
+      {
+        "evasion": "PE header manipulation via VirtualProtect",
+        "evidence": "static/05_behavior_hypotheses.md H6 VirtualProtect on IMAGE_DOS_HEADER_00400000 to patch section characteristics"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "$a",
+          "raw_bytes": "59 FF 75 08 FF 15 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "pop ecx; push [ebp+8]; call dword ptr [imm32] \u2014 stdcall thunk to an IAT-resolved API (ExitProcess-style). Would be a control-flow construct for cleanup, not an evasion check.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern has zero byte-exact hits in the packed PE. The static IAT only exposes 4 imports (LoadLibraryA, ExitProcess, GetProcAddress, VirtualProtect); the stub calls ExitProcess at FUN_007e2730 but not with this precise prologue. Rule cannot bypass anything it does not match; also, even if present, the construct is a benign process-exit thunk, not an anti-analysis check."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "$pattern0",
+          "raw_bytes": "85 C0 A8 01 75 10",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; test al,1; jne +0x10 \u2014 a low-bit flag/error check followed by a short branch. Typical of a success/flags guard.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk. Even semantically this is a generic TEST/JNE idiom, not a specific evasion primitive (no PEB, no API call site)."
+        },
+        {
+          "pattern_id": "$pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 18,
+          "semantic_interpretation": "call dword ptr [imm32] \u2014 indirect call through absolute memory. In a normal PE, this is an IAT thunk. In this UPX-packed sample, however, every hit is inside the UPX1 packed-data region (0x672000 RVA) and the supposed IAT targets are impossible VAs such as 0x61c1c2fb, 0x140f1c15, 0x68cb4b83, 0x1871914f \u2014 outside the image and nowhere near the real IAT at 0x7E3028. Surrounding 'instructions' decode as junk (retf, pushal, int1, int3, in/out, fisttp). These are coincidental compressed-byte matches, not real call instructions.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x006A87D6: call dword ptr [0x61c1c2fb]",
+          "analyst_citation": "static/10_reporting_draft.md:229",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 18 hits fall inside the compressed UPX1 payload region (RVAs 0x274A22..0x345678). The disassembly windows are mostly nonsense (fisttp, into, int1, retf, popal) \u2014 a clear signature of disassembling compressed data. At runtime these bytes are consumed by the NRV decompressor, not executed as instructions, so a CAPE breakpoint set on them cannot skip any actual evasion check. The single wildcard call template is also too generic to target a specific evasion \u2014 it would false-match every IAT call in any PE. No match lies inside the real decompressor stub at 0x7E2730."
+        },
+        {
+          "pattern_id": "$pattern2",
+          "raw_bytes": "FF 15 CC 01 6E 00",
+          "hit_count": 0,
+          "semantic_interpretation": "call dword ptr [0x006E01CC] \u2014 a concrete IAT thunk to a specific absolute address in the .rdata/IAT range. 0x6E01CC is not within this sample's IAT (which sits at 0x7E3028), so it could not resolve to any API here.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The hard-coded target 0x006E01CC does not correspond to any IAT slot in this binary; likely lifted from a different sample."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "$pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 84 C0 74 20",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32; test al,al; je +0x20 \u2014 a classic BOOL-returning helper check (e.g., IsDebuggerPresent-style wrapper). Would be a plausible anti-debug idiom if it actually appeared.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "static/05_behavior_hypotheses.md:84",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits; the packed payload is unreachable to a static scan so this idiom, if present in the real payload, would only appear after UPX decompression."
+        },
+        {
+          "pattern_id": "$pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ?? 85 C0 74 23",
+          "hit_count": 0,
+          "semantic_interpretation": "call [imm32]; test eax,eax; je +0x23 \u2014 IAT call whose return is checked for zero (API-success gate, often used for anti-sandbox API probes like GetTickCount/GetCursorPos baselines).",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 92,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Static IAT has only 4 entries; payload API calls are dynamically resolved via H2 (LoadLibraryA/GetProcAddress), so this IAT-thunk silhouette cannot match anywhere in the packed image."
+        },
+        {
+          "pattern_id": "$pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ?? 85 F6 74 0D",
+          "hit_count": 0,
+          "semantic_interpretation": "call [imm32]; test esi,esi; je +0x0D \u2014 API call whose result is stored/compared in ESI then branched on zero. Similar sandbox/handle-validity gate.",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 92,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Same reasoning as pattern1 \u2014 UPX packing + dynamic import resolution mean no static IAT-thunk idioms are visible."
+        }
+      ]
+    }
+  ]
+}

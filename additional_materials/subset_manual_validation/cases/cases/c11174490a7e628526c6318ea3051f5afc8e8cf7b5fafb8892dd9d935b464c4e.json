@@ -1,0 +1,112 @@
+{
+  "rules": [
+    {
+      "iteration": 1,
+      "model": "llama3.1_8b",
+      "prompt_version": "v2",
+      "yar_file": "llama3.1_8b_v2_iter1.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "6A ?? ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "push imm + (5-byte gap) + test eax,eax + je rel32. Intended to flag a parameter push followed by a call's return-value check, but it never matches any byte sequence in this PE.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor reports 0 hits in the on-disk image; pattern cannot bypass anything because no instruction sequence in the binary matches it."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? ?? FF D0 85 C0 74 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32 + extra byte + call eax + test eax,eax + jz rel8. Intended to look like a runtime-resolved API call followed by an error check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits in the binary; pattern is malformed (E8 is a 5-byte instruction but the rule has 6 wildcard bytes after it)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "B8 ?? ?? ?? ?? ?? FF D0 55 8B EC",
+          "hit_count": 0,
+          "semantic_interpretation": "mov eax, imm32 + extra byte + call eax + push ebp + mov ebp,esp. Looks like a runtime-resolved indirect call followed by a function prologue.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; the pattern includes 6 wildcards after a 5-byte mov immediate, so it is byte-misaligned and never matches."
+        }
+      ]
+    },
+    {
+      "iteration": 1,
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax + je +0x12 + mov ecx,esi + call rel32. Common compiler idiom for 'on success, prepare ECX argument and call helper'.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor reports 0 byte-level hits; nothing in the binary matches this specific test/jz/mov/call sequence."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 20,
+          "semantic_interpretation": "call rel32 + test eax,eax + je rel32. This is the universal MSVC idiom for 'call function, branch if return value is zero/null'. All five sampled hits land at error-check sites: 0x401BCC (CompareStringA gate), 0x402930 (GetFileVersionInfoSizeA gate), 0x402D15 (CreateEventA gate), 0x402F48/0x402F5F (sequential init helpers in the WExtract dispatcher). None of these are anti-debug/anti-VM/timing checks; they are ordinary HRESULT/BOOL gates around legitimate kernel32/version/locale APIs.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BD1: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:116",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches 20 generic call/test/jz error-check sites in MSVC-compiled WExtract code. The downstream calls are CompareStringA, GetFileVersionInfoSizeA, CreateEventA and other benign init helpers \u2014 no debugger/timing/VM check is implemented at any inspected hit. Skipping these JEs only perturbs ordinary control flow, it does not bypass an evasion gate."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "call dword ptr [imm32] \u2014 the canonical x86 indirect-call-through-IAT-thunk encoding. Sampled hits resolve to msvcrt!_vsnprintf (0x401750), kernel32!LoadLibraryA (0x40181A), kernel32!GetProcAddress (0x40182C), advapi32!AllocateAndInitializeSid (0x401855), and an internal pointer (0x40186C). All are legitimate static IAT calls, not evasion checks.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "FF 15 ?? ?? ?? ?? matches every IAT-thunk call in any 32-bit PE. The 64 hits land on benign imports (LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, _vsnprintf, etc.) used by the WExtract SFX shell. No anti-analysis API (IsDebuggerPresent, NtQueryInformationProcess, GetTickCount, etc.) appears at the sampled sites. Skipping these instructions just breaks normal IAT calls."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "sha256": "c11174490a7e628526c6318ea3051f5afc8e8cf7b5fafb8892dd9d935b464c4e",
+    "malware_family": "Microsoft IExpress / WExtract SFX dropper (wextract.pdb)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "timing_check (hypothesized only, low confidence)",
+        "evidence": "static/05_behavior_hypotheses.md:116-117 lists searching for SEH-based timing/debugger checks and GetTickCount/QueryPerformanceCounter usage as a verification task under hypothesis 7 (SEH-based anti-analysis); the analyst marked this hypothesis 'low' confidence and did not confirm any actual timing/anti-debug code."
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "c11174490a7e628526c6318ea3051f5afc8e8cf7b5fafb8892dd9d935b464c4e"
+}

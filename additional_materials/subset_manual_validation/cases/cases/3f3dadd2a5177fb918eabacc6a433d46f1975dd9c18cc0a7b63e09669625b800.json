@@ -1,0 +1,275 @@
+{
+  "sha256": "3f3dadd2a5177fb918eabacc6a433d46f1975dd9c18cc0a7b63e09669625b800",
+  "sample_assessment": {
+    "malware_family": "Amadey botnet loader (PDB: D:\\Mktmp\\Amadey\\Release\\Amadey.pdb)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug: IsDebuggerPresent import + PEB NtGlobalFlag heap-flags check",
+        "evidence": "static/05_behavior_hypotheses.md:55 (IsDebuggerPresent @0x0042c148; capa 'get process heap force flags' @0x403C40)"
+      },
+      {
+        "evasion": "anti_debug: heap debug fill pattern 0xBEBEBEBE",
+        "evidence": "static/05_behavior_hypotheses.md:57 (FLOSS tight string 3198791665)"
+      },
+      {
+        "evasion": "anti_vm: CPUID GenuineIntel vendor check",
+        "evidence": "static/05_behavior_hypotheses.md:56 (FLOSS stack string 'ineIGenu')"
+      },
+      {
+        "evasion": "anti_sandbox: file-age _stat check (200001s / 2.3 day window)",
+        "evidence": "static/05_behavior_hypotheses.md (FUN_004122f0 line 319/336)"
+      },
+      {
+        "evasion": "timing_check: Sleep-based polling loops",
+        "evidence": "static/10_reporting_draft.md:140 (capa 'delay execution' @0x403EA4, 0x4042B4, 0x409055)"
+      },
+      {
+        "evasion": "anti_debug: SEH chain manipulation",
+        "evidence": "static/10_reporting_draft.md:20 (YARA SEH_Save, SEH_Init)"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v2_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 2,
+          "semantic_interpretation": "test eax,eax / je long / mov eax,[ebp-X] \u2014 null-pointer sanity check on a loaded global (e.g. [0x437c50]) before dereferencing. Generic MSVC null-check branch.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0041ED53: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Both hits follow a load of a data pointer and gate into pointer-walk code; no PEB/CPUID/timing context. Skipping just forces the pointer branch to be treated as non-null and will crash."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 F7 25 00 00 FF 75 08 FF 15 3C 13 30 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Call followed by IAT indirect at 0x30133C \u2014 IAT VA doesn't match this binary (IAT is at 0x42c1xx).",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 byte-exact hits; pattern encodes an IAT address that does not exist in this PE."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 FF 15 40 C1 33 00 FF 15 50 C1 33 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Two consecutive IAT calls through 0x33C140/0x33C150 \u2014 wrong IAT base for this binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; literal IAT VA mismatch (binary IAT is at 0x42Cxxx)."
+        }
+      ]
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 2,
+          "semantic_interpretation": "Identical null-pointer gate before dereferencing a global; generic MSVC idiom.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0041ED53: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same as rule 1 pattern0 \u2014 no evasion semantics."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "push imm8 / pop edx / mov ecx,esi / call / test eax,eax \u2014 thiscall invocation idiom not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "79 5A ?? ?? ?? ?? 8E F7 00 00 FF 5C",
+          "hit_count": 0,
+          "semantic_interpretation": "jns rel8 + load mov-to-seg (8E F7 is mov ?,di \u2014 invalid as written) \u2014 byte sequence is nonsensical on x86.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; pattern contains opcodes (8E F7) that don't form a meaningful instruction sequence."
+        }
+      ]
+    },
+    {
+      "yar_file": "llama3.1_8b_v2_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 2,
+          "semantic_interpretation": "Generic null-pointer branch; same as other rules' pattern0.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0041ED53: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Null-check on DAT_437c50 before iterating \u2014 control-flow plumbing."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 14,
+          "semantic_interpretation": "call rel32 / add esp,imm8 / test eax,eax / je long \u2014 stdcall-return-checked pattern ubiquitous in MSVC code.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00406C37: call 0x404f10",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The hit at 0x406C37 calls an internal helper (0x404f10) after a previous call to 0x406a10; 14 scattered sites with no anti-debug/anti-VM/timing context. Pure post-call success-check idiom."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "Same thiscall-invocation idiom as rule2 pattern1 \u2014 not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v0_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 2,
+      "rule_verdict": "MOSTLY_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 F8 01",
+          "hit_count": 3,
+          "semantic_interpretation": "call rel32 / cmp eax,1 \u2014 a helper returns a code and caller branches on ==1. At 0x407DE9 this is the OS-major-version dispatch (call 0x404570 repeated with cmp eax,1/2/0x10/0x11/0x12 \u2014 Windows version switch). At 0x418B56 it is MSVC __report_gsfailure's IsProcessorFeaturePresent(PF_FASTFAIL_AVAILABLE) gate preceding a PEB NtGlobalFlag check and ExitProcess. At 0x41D266 it is an IO-mode classifier ahead of SetStdHandle.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 70,
+          "disasm_anchor": "0x00407DEE: cmp eax, 1",
+          "analyst_citation": "static/05_behavior_hypotheses.md:55",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "2 of 3 hits are clearly non-evasion (OS version dispatch, SetStdHandle mode). The 0x418B5B hit is inside compiler-generated __report_gsfailure; the cmp eax,1 itself tests the fastfail-available bit, not a debugger. The PEB NtGlobalFlag check sits a few bytes after this pattern, so skipping this pattern does not directly bypass an evasion decision."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "74 ?? 64 A1 ?? ?? ?? ??",
+          "hit_count": 3,
+          "semantic_interpretation": "Short je followed by mov eax, fs:[imm32] \u2014 fetches from TEB (fs:[0x18]) or PEB (fs:[0x30]). Hits at 0x41530D and 0x41562F read fs:[0x18] for a TEB-local singleton/CS lock (lock cmpxchg dword ptr [0x437a48]). Hit at 0x418B5E reads fs:[0x30] (PEB) and performs the NtGlobalFlag heap-debug bit test at 0x418B69.",
+          "targets_evasion": "anti_debug",
+          "verdict": "LIKELY_BYPASS",
+          "confidence": 55,
+          "disasm_anchor": "0x00418B60: mov eax, dword ptr fs:[0x30]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:55",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "1 of 3 hits (0x418B5E) gates entry into a PEB NtGlobalFlag heap-flag check \u2014 the same anti-debug class the analyst already identified at 0x403C40 (this is the secondary site inside __report_gsfailure). Skipping the je here would force fall-through into the PEB read regardless of debugger state, which perturbs rather than bypasses; but it is adjacent to a real evasion. Other 2 hits are TEB/CS plumbing."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic 6-byte indirect IAT call \u2014 matches every imported-function call in the PE (RegQueryValueExA, RegCloseKey, RegOpenKeyExA, RegSetValueExA, GetCurrentProcess, TerminateProcess, SetStdHandle, \u2026).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x00402EBA: call dword ptr [0x42c004]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Matches all IAT call sites; no evasion discrimination. Skipping every indirect call is a blanket perturbation, not an evasion bypass."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "rule_verdict": "MIXED",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "83 F8 01 74 ?? 64",
+          "hit_count": 1,
+          "semantic_interpretation": "cmp eax,1 / je rel8 / (start of 64-prefixed fs-segment access) \u2014 anchors the entry of __report_gsfailure's fastfail test that immediately precedes the fs:[0x30] PEB read and NtGlobalFlag heap-debug check.",
+          "targets_evasion": "anti_debug",
+          "verdict": "LIKELY_BYPASS",
+          "confidence": 60,
+          "disasm_anchor": "0x00418B5B: cmp eax, 1",
+          "analyst_citation": "static/05_behavior_hypotheses.md:55",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Single hit adjacent to the PEB NtGlobalFlag check at 0x418B69. Functionally the je gates around a TerminateProcess/ExitProcess branch that is taken if the heap-debug bit is detected, which is the same evasion class the analyst flagged at 0x403C40. Compiler-generated but the detection mechanism is real."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "C1 E8 08 A8 01 75 ??",
+          "hit_count": 1,
+          "semantic_interpretation": "shr eax,8 / test al,1 / jne \u2014 classic PEB->NtGlobalFlag bit extraction. After loading [fs:[0x30]+0x68] (NtGlobalFlag), shift right 8 and test bit 0 of the resulting byte checks FLG_HEAP_ENABLE_TAIL_CHECK / FLG_HEAP_VALIDATE_PARAMETERS which are set when running under a debugger.",
+          "targets_evasion": "anti_debug",
+          "verdict": "REAL_BYPASS",
+          "confidence": 80,
+          "disasm_anchor": "0x00418B69: shr eax, 8",
+          "analyst_citation": "static/10_reporting_draft.md:127",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "This is the canonical PEB heap-flag anti-debug check the analyst documented (capa 'get process heap force flags'). Skipping the jne (or the whole shr/test/jne triad) forces the non-debugged path. The site is inside __report_gsfailure so it gates TerminateProcess/ExitProcess when the heap-debug flag is observed."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic 6-byte IAT indirect call; matches every imported API invocation.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x00402EBA: call dword ptr [0x42c004]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Skipping every indirect IAT call is indiscriminate \u2014 it breaks RegSetValueExA, GetCurrentProcess, TerminateProcess, etc. alike. Not an evasion-specific bypass."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,271 @@
+{
+  "sha256": "a35fe253c0f82283f94c43d4aee2e0c41336edf8e3ca9530efd4f16a31f60cb5",
+  "sample_assessment": {
+    "malware_family": "reconnaissance trojan (XTEA-using, VS2008-compiled, multi-capability infostealer)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent in IAT 0x0040112c and as .text string at 0x0041909a)",
+        "evidence": "static/05_behavior_hypotheses.md:49"
+      },
+      {
+        "evasion": "SEH-based anti-debug (SetUnhandledExceptionFilter, UnhandledExceptionFilter, RaiseException, RtlUnwind)",
+        "evidence": "static/05_behavior_hypotheses.md:50"
+      },
+      {
+        "evasion": "timing-based anti-sandbox (QueryPerformanceCounter 0x004011c0, GetTickCount 0x004011c8)",
+        "evidence": "static/05_behavior_hypotheses.md:52"
+      },
+      {
+        "evasion": "stackstring / runtime API resolution obfuscation (LoadLibraryA + GetProcAddress + FLOSS stackstrings)",
+        "evidence": "static/05_behavior_hypotheses.md:31"
+      },
+      {
+        "evasion": "language/geo-fencing (GetUserDefaultLangID as execution gate)",
+        "evidence": "static/05_behavior_hypotheses.md (H1)"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v0_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08 E8 C8 FF FF FF",
+          "hit_count": 1,
+          "semantic_interpretation": "Microsoft hotpatch prologue (mov edi,edi; push ebp; mov ebp,esp) followed by 'push [ebp+8]; call 0x40d508'. This is a one-argument thunk function whose body goes on to invoke ExitProcess via the IAT at 0x401198 \u2014 no evasion check, just the prologue of an IAT wrapper.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040D533: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The 13 bytes are a stock VS2008 hotpatch-enabled function prologue plus a tail-call-style forwarder. No cmp/test of debugger/VM/timer state \u2014 skipping it just disables the wrapper, not an evasion gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "59 FF 75 08 FF 15 AC B0 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "References address 0x0041B0AC which is inside .text range but the raw byte sequence never appears in the image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits on disk \u2014 pattern cannot bypass anything."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08 E8 C8 FF FF FF 59",
+          "hit_count": 1,
+          "semantic_interpretation": "Same hotpatch prologue as pattern0 plus the trailing 'pop ecx' that cleans the stdcall arg. Still just wrapper-function plumbing that ends in ExitProcess.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040D533: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Identical anchor to pattern0; no evasion-relevant instruction in the window."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 C8 FF FF FF 59 FF 75 08 FF 15 AC B0 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Call-then-IAT call through 0x0041B0AC; raw sequence not present on disk.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 FF 15 AC B0 41 00 59 FF 75 08 FF 15 AC B0 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Two IAT calls through 0x0041B0AC; byte sequence absent from image.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08 E8 C8 FF FF FF",
+          "hit_count": 1,
+          "semantic_interpretation": "Same hotpatch prologue as the other pattern0 \u2014 generic VS2008 function entry of the ExitProcess-forwarding wrapper.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040D533: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Prologue sequence, no conditional evasion branch."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08",
+          "hit_count": 3,
+          "semantic_interpretation": "Just the 8-byte MS hotpatch prologue 'mov edi,edi; push ebp; mov ebp,esp; push [ebp+8]'. It matches three different unrelated one-arg wrapper functions: an exit helper (0x0040D533), a boolean-normaliser (0x00409C5F using neg/sbb/neg idiom) and a DeleteFileA wrapper (0x00415DA4). None of the three implements a debugger/VM/timing check.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00415DA4: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is the universal VS2008 hotpatchable prologue; matches are incidental to ordinary utility functions."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "59 FF 75 08 FF 15 AC B0 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Pops arg then IAT-calls 0x0041B0AC; absent from image.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08 E8 C8 FF FF FF",
+          "hit_count": 1,
+          "semantic_interpretation": "Hotpatch prologue of the ExitProcess-forwarding wrapper at 0x40D533.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040D533: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same generic prologue as in the other rules; no evasion check."
+        }
+      ]
+    },
+    {
+      "yar_file": "llama3.1_8b_v0_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08 E8 C8 FF FF FF",
+          "hit_count": 1,
+          "semantic_interpretation": "VS2008 hotpatch prologue of a one-arg wrapper that tail-calls 0x40D508 (GetProcAddress helper) and then ExitProcess \u2014 ordinary function entry, no anti-analysis predicate.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040D533: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same anchor as the other prologue patterns."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "'cmp eax, 0x1000 ; jb rel32' \u2014 looks like an allocation-size branch. Not present in the image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "'test eax,eax ; jz rel32 ; mov eax,[ebp-4]' \u2014 a textbook success-check, but unused in this image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "llama3.1_8b_v2_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08 E8 C8 FF FF FF 59 FF 75 08",
+          "hit_count": 1,
+          "semantic_interpretation": "Hotpatch prologue + call + pop ecx + push [ebp+8] (setting up the second IAT call to ExitProcess). Standard wrapper prologue code \u2014 no evasion predicate.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040D533: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Matches the same ExitProcess-forwarding wrapper; nothing to bypass."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? FF 15 AC B0 41 00 C7 45 FC 08 00 00 00 E8 C8 FF FF FF FF D0 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Call + IAT call through 0x0041B0AC + 'mov [ebp-4],8' + indirect call. Does not occur in image.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "'push imm8 ; pop edx ; mov ecx,esi ; call rel32 ; test eax,eax' \u2014 thiscall setup + success test, not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        }
+      ]
+    }
+  ]
+}

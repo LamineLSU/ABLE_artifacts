@@ -1,0 +1,351 @@
+{
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v1_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B EC 0F ?? ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "Single hit lands inside the .rSRc resource section at 0x0052C878, where the disassembler decodes `mov ebp, esp` out of what is actually embedded AutoIt runtime/resource data, not executable code. Surrounding bytes (push ss/pop es/loope/scasb chains) are classic signs of data, not a real function prologue.",
+          "targets_evasion": "unknown",
+          "verdict": "UNCONFIRMED",
+          "confidence": 70,
+          "disasm_anchor": "0x0052C878: mov ebp, esp",
+          "analyst_citation": "static/10_reporting_draft.md:102",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Binary is UPX-packed and the hit is in the .rSRc resource blob containing the compiled AutoIt runtime/script \u2014 capstone is disassembling resource bytes, so there is no real evasion check to bypass here. The two other patterns in this rule have 0 hits on disk; any real evasion would live in the unpacked memory image, invisible to on-disk YARA scanning."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 ?? ?? ?? ?? ?? FF 15 68 F3 20 00",
+          "hit_count": 0,
+          "semantic_interpretation": "No hits in the packed on-disk image.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern expects a push arg + indirect IAT call via [0x20F368]; that IAT lives in the unpacked runtime (UPX0 destination 0x00401000), not in the packed file. 0 hits -> NOT_IN_BINARY."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 ?? ?? ?? ?? ?? FF 15 68 F3 8D 00",
+          "hit_count": 0,
+          "semantic_interpretation": "No hits; same family as pattern1 with a different IAT high word.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on disk. IAT thunks targeted by this pattern only materialize after UPX decompression."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter1.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 75 08 ?? ?? ?? ?? E8 C1 FF FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "Push [ebp+8] followed by short rel-call (-0x3F). Targets a thin wrapper stub; no hits in packed on-disk image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits. Intended code lives in UPX0 after unpacking; YARA on disk cannot observe it."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "push imm8/mov edx,.../mov ecx, esi/call/test eax,eax/je far \u2014 classic 'call helper, branch on failure' template.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits. Generic compiled MSVC branch template; even if matched it would be pure control-flow plumbing."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B EC ?? ?? ?? ?? FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "Frame prologue + push first arg \u2014 generic function entry.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits. Even if it matched, it is a generic MSVC prologue, not an evasion check."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v0_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "55 8B EC FF 75 08 E8 C1 FF FF FF 59 FF 75 08 FF 15 68 F3 20 00",
+          "hit_count": 0,
+          "semantic_interpretation": "push ebp/mov ebp,esp/push [ebp+8]/call stub/pop/push [ebp+8]/call [IAT 0x20F368] \u2014 a 1-arg wrapper that forwards to an imported API via fixed IAT.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on disk. This thunk shape is generic CRT/AutoIt runtime wrapper plumbing, not an evasion check, and the IAT only exists after UPX unpacking anyway."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "55 8B EC FF 75 08 E8 C1 FF FF FF 59 FF 75 08 FF 15 68 F3 8D 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Same thunk shape as pattern0 with IAT high word 0x8D.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits. Same reasoning: generic IAT forwarder, not an evasion predicate."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "55 8B EC FF 75 08 E8 C1 FF FF FF 59 FF 75 08 FF 15 68 F3 68 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Same thunk shape with third IAT high word.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; IAT wrapper shape with no evasion semantics."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v1_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic MSVC frame prologue + push first parameter.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on disk. Would be a pure prologue match even if present; skipping this window just perturbs stack frame setup."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "55 8B EC FF 75 08 E8 C1 FF FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "Frame prologue + push arg + call rel32 (-0x3F).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; compiled-thunk template unrelated to any documented evasion."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "55 8B EC FF 75 08 FF 15",
+          "hit_count": 0,
+          "semantic_interpretation": "Prologue + push arg + indirect IAT call opcode.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; generic IAT-forwarder shape, not an evasion predicate."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 C1 FF FF FF 59 FF 15 68 F3 20 00",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32 (-0x3F) / pop ecx / call [IAT 0x20F368] \u2014 post-thunk cleanup + IAT call.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on disk; IAT thunk lives in unpacked memory."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "55 8B EC FF 75 08 E8 C1 FF FF FF 59 FF 15 68 F3 8D 00",
+          "hit_count": 0,
+          "semantic_interpretation": "1-arg wrapper: prologue, push arg, call rel32, pop cleanup, indirect IAT call.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits. Generic IAT-wrapper pattern."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "55 8B EC FF 75 08 E8 C1 FF FF FF 59 FF 15 68 F3 20 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Same wrapper shape, different IAT word.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; generic wrapper pattern with no evasion semantics."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "55 8B EC 83 EC 28 53 56 57 8B F1 8B D1 8D 4C 08",
+          "hit_count": 0,
+          "semantic_interpretation": "MSVC-style prologue reserving 0x28 bytes of locals, saving ebx/esi/edi, mov esi,ecx + mov edx,ecx + lea ecx,[eax+...] \u2014 a member-function entry (thiscall).",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits. Even if present, this is a generic compiler-emitted prologue, not an evasion gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "55 8B EC FF 75 08 E8 C1 FF FF FF 59 FF 75 08 FF 15 68 F3 20 00",
+          "hit_count": 0,
+          "semantic_interpretation": "1-arg wrapper: prologue, call rel32 thunk, push arg, IAT call.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "55 8B EC FF 75 08 E8 C1 FF FF FF 59 FF 75 08 FF 15 68 F3 8D 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Same wrapper shape as pattern1 with a different IAT upper byte.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 C1 ?? ?? ??",
+          "hit_count": 10,
+          "semantic_interpretation": "Intended to flag a call rel32 whose low byte of the relative displacement is 0xC1. All 10 observed hits fall inside UPX1 (the compressed payload) \u2014 e.g. 0x004B51E0, 0x004CE777, 0x004D0AAD, 0x004D1986, 0x004E214B \u2014 where capstone is disassembling compressed stream bytes, not real instructions. The 'call' opcodes here decode to wildly misaligned targets (0x5408B0A6, 0xEC5F0311, etc.), confirming this is data, not code.",
+          "targets_evasion": "unknown",
+          "verdict": "UNCONFIRMED",
+          "confidence": 80,
+          "disasm_anchor": "0x004B51E0: call 0x5408b0a6",
+          "analyst_citation": "static/05_behavior_hypotheses.md:76",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Every match is inside the UPX1 compressed section \u2014 the bytes are not executable until the unpacking stub at FUN_00506880 decompresses them into UPX0 at 0x00401000. A YARA on-disk skip on these bytes would have no meaningful effect on the unpacked runtime's evasion logic. Cannot confirm real or false bypass without inspecting the post-unpacking image."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 68 F3 20 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call via IAT entry at 0x20F368.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits. The resolved IAT region only exists in the reconstructed image at runtime."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic function prologue + push first argument.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on disk; would in any event be a compiler prologue, not an evasion check."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "AutoIt-compiled infostealer (UPX-packed; browser credential theft, screenshot + WSOCK32/WININET exfil)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "process_check",
+        "evidence": "static/05_behavior_hypotheses.md:76 \u2014 PSAPI GetProcessMemoryInfo + ADVAPI32 GetAce + USERENV LoadUserProfileW used for process/ACL enumeration; symbolic/06_hypothesis_verification.md:98 CONFIRMED"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "d7d0bc493a595023fe6ad9f55afea962fc4c56914b1dff3cffb076b519eb871d"
+}

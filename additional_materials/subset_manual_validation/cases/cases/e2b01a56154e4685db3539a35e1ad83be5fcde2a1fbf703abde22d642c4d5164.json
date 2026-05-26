@@ -1,0 +1,159 @@
+{
+  "sha256": "e2b01a56154e4685db3539a35e1ad83be5fcde2a1fbf703abde22d642c4d5164",
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress WExtract SFX stub (benign installer framework; embedded cabinet payload not analyzed)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_sandbox via EFS-encrypted payload (DecryptFileA with wrong user/machine context renders payload inaccessible)",
+        "evidence": "symbolic/07_symbolic_report.md:34; combined/combined_report.md:410,469"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v0_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / jz rel32 / mov eax,[ebp-4] \u2014 generic null-check branch followed by local var load; no hits in image",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern produced zero byte-exact hits in the on-disk PE image. Even the semantic shape (test/jz/mov local) is generic branch plumbing, not an evasion gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A 5B 5A 8B CE E8 74 FA FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "push 0x5B / pop edx / mov ecx,esi / call rel32 \u2014 argument-loading and call sequence; no hits",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits in the binary. Sequence is generic call setup, not an evasion check."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B 85 F0 FE FF FF 8D 8D F8 FE FF FF",
+          "hit_count": 1,
+          "semantic_interpretation": "mov eax,[ebp-0x110] / lea ecx,[ebp-0x108] \u2014 load a stack local and take address of an adjacent stack buffer; classic prologue to a method/struct call",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x004061AB: dec dword ptr [ebx - 0x58b1732]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit inside .text at 0x004061AB. The bytes decode (when properly aligned) as ordinary stack-local access \u2014 taking a pointer to a local buffer for a subsequent thiscall. No compare against time, PEB, or environment marker; no IAT call to a known anti-analysis API. Skipping these instructions only perturbs control flow / corrupts the call argument and does not bypass any documented evasion. The analyst pipeline did not flag this region."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 25 05 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / jz +0x12 / push 0x5B / pop edx / mov ecx,esi / call rel32 \u2014 generic null-check then call; not present in image",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits. The pattern would have to skip a test/jz pair, but it does not appear in the binary."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ?? 8D 45 ?? 53 6A 40 53 68 40 11 17 01",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / jz rel32 / load local / lea local / push push 0x40 / push 0x0117'1140 \u2014 looks like setting up RegSetValueExA-style call with a fixed VA pointer that does not match this image's address space (image base 0x00400000, .text 0x401000\u20130x407400)",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits. Embedded absolute pointer 0x01171140 is not within this binary's mapped range, confirming the rule was generated against a different sample family."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 50 E8 E3 FA FF FF 53 6A 40 53 68 40 11 38 00 33 C9 E8 4B 17 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / push eax / call rel32 / push push 0x40 / push 0x00381140 / xor ecx,ecx / call rel32 \u2014 argument marshalling sequence with absolute address 0x00381140 outside this image",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Absolute pointer is outside this image's address space."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / jz rel32 / mov eax,[ebp+disp8] \u2014 generic null-check branch",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits in the binary; even if present this is a generic branch shape, not evasion-specific."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 88 A0 17 01 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call dword ptr [0x0117A088] \u2014 indirect IAT-style call to an absolute address far outside this image (image base 0x00400000)",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The hard-coded IAT pointer 0x0117A088 belongs to a different binary's address space."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 2C A1 17 01 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call dword ptr [0x0117A12C] \u2014 indirect call to absolute address outside this image",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Same off-image absolute pointer issue as pattern1."
+        }
+      ]
+    }
+  ]
+}

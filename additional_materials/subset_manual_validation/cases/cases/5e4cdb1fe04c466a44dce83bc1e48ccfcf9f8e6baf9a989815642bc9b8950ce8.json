@@ -1,0 +1,289 @@
+{
+  "sha256": "5e4cdb1fe04c466a44dce83bc1e48ccfcf9f8e6baf9a989815642bc9b8950ce8",
+  "sample_assessment": {
+    "malware_family": "Benign Vietnamese real estate management .NET WinForms application (QuanLyNhaDat / rTxL.exe) \u2014 not malware; triage verdict UNRESOLVED with only dynamic AppDomain::Load as open concern",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "process_check (false positive)",
+        "evidence": "static/05_behavior_hypotheses.md:108 \u2014 Capa MBC B0013.001 fired on PNG chunk name 'IDAT'; analyst dismissed as regex overmatch"
+      },
+      {
+        "evasion": "anti_debug (absence confirmed)",
+        "evidence": "symbolic/06_hypothesis_verification.md:127 \u2014 no IsDebuggerPresent / CheckRemoteDebuggerPresent / NtQueryInformationProcess imports or references"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "5E 4D FF 2F F8 C9 FF E7 3C 5D 5E",
+          "hit_count": 0,
+          "semantic_interpretation": "Random-looking 11-byte sequence (pop esi; dec ebp; jmp; etc.) with no coherent x86 semantics; not present on disk.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits in the 887,808-byte .NET PE. Pattern appears to be a hallucinated sequence; cannot bypass anything that isn't there."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B EC 56 6A 36 6A 00 51 8D 45 FC 18 55 0C 8B 55 02 FF D0 FF D0",
+          "hit_count": 0,
+          "semantic_interpretation": "Looks like a native function prologue followed by two push-args, an indirect `call eax` / `call eax` double-call; would normally indicate runtime-resolved API invocation. Absent here.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits. Binary is .NET CIL with only 1 native IAT entry \u2014 this x86 prologue/IAT-call shape does not occur."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B 55 0C 8B 55 02 FF D0 FF D0 5E 5D 5E",
+          "hit_count": 0,
+          "semantic_interpretation": "Argument-fetch + double indirect `call edx`/`call eax` + epilogue; again suggests a dynamically-resolved API invoker tail. Not present.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk."
+        }
+      ]
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v1_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "rule_verdict": "MOSTLY_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "push imm8; pop edx; mov ecx,esi; call rel32; test eax,eax \u2014 the shape of a __thiscall helper invocation whose return is then tested. Not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits. No native thiscall code in this .NET binary to match."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "74 ?? ?? ?? ?? ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`jz rel8` followed by 8 wildcard bytes \u2014 essentially any short forward/backward zero-branch. Hits land inside the DOS stub text ('is program cannot be run in DOS mode'), PE/.rsrc headers, and CIL metadata/tokens interpreted as x86. In a .NET image these bytes are not executed as x86.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00402280: je 0x402282",
+          "analyst_citation": "static/05_behavior_hypotheses.md:108",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "8 of 9 bytes are wildcards \u2014 matches any `74 xx` short conditional jump. Hits are in CIL bytecode streams (e.g., 0x402280, 0x4041A3), DOS stub strings, and PE header regions, not in executable x86 evasion checks. Capstone's x86 decoding of CIL is spurious (first hit is literally the ASCII bytes 'is prog'). This is control-flow perturbation at best and mostly targets non-code bytes."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B FC ?? ?? ?? ??",
+          "hit_count": 13,
+          "semantic_interpretation": "`mov edi, esp` + 4 wildcard bytes. In x86 this is often part of a stack-frame setup/sanity pattern, but in a .NET image the bytes disassemble as noise inside CIL/metadata/heaps.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00463794: mov edi, esp",
+          "analyst_citation": "static/05_behavior_hypotheses.md:108",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 13 hits sit in regions where Capstone linear-sweeps CIL bytecode and string/metadata blobs (surrounded by nonsense like `in eax, dx`, `out 0xc, al`, random `mov reg, imm32`). These are not executable x86 and are not evasion gates. Analyst's H5 explicitly flags that Ghidra's x86 decoder misreads CIL opcodes and produces `out`/`int1`/`xlatb` artefacts \u2014 exactly what we see around these hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter1.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B 45 08 ?? ?? ?? ?? 7D 29 ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Fetch first stack arg, then `jge +29` \u2014 shape of a signed-comparison gate (often GetTickCount/timing differences). Absent.",
+          "targets_evasion": "timing_check",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? ?? ?? ?? 85 C0 0F 84 ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32; add esp, imm8; ...; test eax,eax; jz rel32 \u2014 generic `if(func()==0) goto` guard (common anti-debug/anti-vm API result check). Absent.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "Duplicate of v1/pattern0 \u2014 thiscall helper + zero-result test. Absent.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v0_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "rule_verdict": "UNCONFIRMED",
+      "patterns": []
+    },
+    {
+      "yar_file": "gemma3_12b_v1_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B 55 0C ?? 55 0C 8B ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Two stack-arg fetches at [ebp+0xC] \u2014 looks like a __stdcall prologue mid-body. Absent.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 92,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. .NET binary lacks typical ebp-relative x86 prologues."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "55 0C 8B ?? 8B 06",
+          "hit_count": 0,
+          "semantic_interpretation": "Fragment of [ebp+0xC] access + `mov <reg>,[esi]` \u2014 generic this-ptr deref. Absent.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 92,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? 8B 55 0C 55",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32; mov edx,[ebp+0xC]; push ebp \u2014 epilogue/relay shape. Absent.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 92,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "52 8B 16 50 51 FF D2",
+          "hit_count": 0,
+          "semantic_interpretation": "push edx; mov edx,[esi]; push eax; push ecx; call edx \u2014 classic indirect call through a function-pointer table; a dispatcher shape that could host a runtime-resolved API call. Absent.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 93,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Despite analyst note that native IAT has only 1 entry (implying dynamic resolution), this specific dispatcher byte-sequence doesn't exist in the image."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; jz rel32; mov eax,[ebp+disp8] \u2014 generic `if(api()==NULL) bail; use result` guard. Absent.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 92,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call; cleanup stack; test eax,eax; jz rel32 \u2014 textbook anti-debug/anti-vm API result check, but not present in this image.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:127",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Consistent with analyst's finding that no IsDebuggerPresent/CheckRemoteDebuggerPresent/NtQueryInformationProcess checks exist."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "Duplicate of earlier thiscall-helper shape. Absent.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 92,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ]
+    }
+  ]
+}

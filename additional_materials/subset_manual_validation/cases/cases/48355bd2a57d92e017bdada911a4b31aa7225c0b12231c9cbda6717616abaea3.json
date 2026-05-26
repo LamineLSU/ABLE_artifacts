@@ -1,0 +1,78 @@
+{
+  "rules": [
+    {
+      "iteration": 0,
+      "model": "llama3.1_8b",
+      "prompt_version": "v0",
+      "yar_file": "llama3.1_8b_v0_iter0.yar",
+      "rule_verdict": "MIXED",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B 5D C8 8B 4D C4 8B 7D C0 6A FF 6A 01",
+          "hit_count": 1,
+          "semantic_interpretation": "Loads three local variables (ebp-0x38, -0x3c, -0x40) into ebx/ecx/edi and pushes the constants -1 and 1 as the first two arguments of a WaitForMultipleObjects call at 0x0040A293. It is plain stack-frame marshalling ahead of an IAT wait, not an evasion probe.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0040A293: call dword ptr [0x45a050]   [IAT: KERNEL32.dll!WaitForMultipleObjects]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No timing/debugger/VM semantics \u2014 just argument setup for a synchronization IAT. Skipping these instructions would corrupt the WaitForMultipleObjects arguments, which is perturbation, not evasion bypass."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 C6 04 83 EF 01 75 D6 8B 5D C8 53",
+          "hit_count": 1,
+          "semantic_interpretation": "Loop tail immediately after HeapFree: advance pointer by 4, decrement loop counter, jne back to 0x40a2a9. Classic HeapFree-per-element cleanup loop with no evasion semantics.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040A2CB: add esi, 4",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The jne here closes a HeapFree iteration over an array \u2014 there is no time, PEB, or flag check. Skipping only perturbs the loop bound."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 6A 3E 00 00 84 C0 74 20 64 A1 30 00 00 00",
+          "hit_count": 1,
+          "semantic_interpretation": "Immediately after the call+test/je dispatches, the code reads fs:[0x30] (PEB), loads PEB+0x68 (NtGlobalFlag), does shr eax,8 / test al,1, and jne-skips the TerminateProcess(GetCurrentProcess()) kill path. This is a PEB-based debugger/heap-flag check gating a self-termination sink.",
+          "targets_evasion": "anti_debug",
+          "verdict": "LIKELY_BYPASS",
+          "confidence": 72,
+          "disasm_anchor": "0x004434D4: mov eax, dword ptr fs:[0x30]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:86",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "PEB+0x68 is the NtGlobalFlag \u2014 a canonical anti-debug surface. The analyst logged an anti-debug cluster (H4) around IsDebuggerPresent and SEH manipulation but did not specifically name this NtGlobalFlag/PEB bit test. The YARA pattern's first byte is the preceding call; skipping it would preserve al=0 semantics and bypass the TerminateProcess branch, so the skip action can defuse a real self-termination gate. Marked LIKELY rather than REAL because the specific bit-8 flag chosen is atypical and the branch direction terminates only when the PEB bit is clear, which is defensible but warrants a single-site caveat."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Ransomware (Crypto++-based, AES+ECC; unattributed, possibly REvil/Sodinokibi-class based on key-escrow hints)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug \u2014 IsDebuggerPresent IAT import at 0x0045a0f8",
+        "evidence": "static/05_behavior_hypotheses.md:90"
+      },
+      {
+        "evasion": "anti_debug \u2014 SEH frame manipulation flagged by YARA SEH_Save/SEH_Init/anti_dbg",
+        "evidence": "static/05_behavior_hypotheses.md:86"
+      },
+      {
+        "evasion": "anti_analysis \u2014 dynamic API resolution via GetProcAddress+LoadLibraryExW to hide IAT surface",
+        "evidence": "static/05_behavior_hypotheses.md:86"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": [
+      {
+        "evasion": "anti_debug \u2014 NtGlobalFlag bit-8 check via fs:[0x30]+0x68 gating TerminateProcess(GetCurrentProcess())",
+        "evidence": "0x004434D4: mov eax, dword ptr fs:[0x30] ; mov eax,[eax+0x68] ; shr eax,8 ; test al,1 ; jne 0x4434f4 ; else call TerminateProcess",
+        "which_rule": "llama3.1_8b_v0_iter0.yar",
+        "which_pattern": "pattern2"
+      }
+    ]
+  },
+  "sha256": "48355bd2a57d92e017bdada911a4b31aa7225c0b12231c9cbda6717616abaea3"
+}

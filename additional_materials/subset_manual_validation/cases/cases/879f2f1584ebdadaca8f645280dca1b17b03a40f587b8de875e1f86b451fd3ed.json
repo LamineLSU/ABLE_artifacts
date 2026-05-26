@@ -1,0 +1,111 @@
+{
+  "sha256": "879f2f1584ebdadaca8f645280dca1b17b03a40f587b8de875e1f86b451fd3ed",
+  "sample_assessment": {
+    "malware_family": "IExpress WExtract (Microsoft self-extracting cabinet runtime; unsigned repackage)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "none_documented",
+        "evidence": "symbolic/07_symbolic_report.md:123 - No anti-debug techniques (low evasion profile for the dropper itself)"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "llama3.1_8b_v2_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 ?? ?? 8B ?? FC",
+          "hit_count": 2,
+          "semantic_interpretation": "Generic `test eax, eax ; j?? ; mov eax, [ebp-4]` sequence. First hit is a string-scan loop (result of helper call FUN_0040667f compared to zero). Second hit is the return-value check of KERNEL32!GetDiskFreeSpaceA followed by a disk-size computation. Neither is an evasion primitive.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00401AAB: test eax, eax",
+          "analyst_citation": "symbolic/07_symbolic_report.md:123",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Both hit sites are post-call return checks (helper string compare and GetDiskFreeSpaceA). GetDiskFreeSpaceA is used by IExpress to compute free space for extraction (PACKINSTSPACE logic), not as an anti-sandbox disk-size check. Skipping these branches only perturbs control flow in benign runtime code."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "3D ?? ?? ?? ?? 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "`cmp eax, imm32 ; jb rel32` - would be a size/threshold comparison, but has zero matches in the image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits recorded by the probe; pattern does not exist in the binary."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`call dword ptr [mem32]` - the generic indirect IAT call encoding used throughout Win32 PEs. Sampled hits target msvcrt!_vsnprintf, KERNEL32!LoadLibraryA, KERNEL32!GetProcAddress, ADVAPI32!AllocateAndInitializeSid - all normal IExpress runtime imports.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "A 6-byte wildcarded `FF 15` matches every IAT call in the PE (64 hits). None of the first five sites is an anti-debug/anti-VM primitive (IsDebuggerPresent, NtQueryInformationProcess, GetTickCount, CPUID, etc.). The pattern is architecturally indistinguishable from benign IAT plumbing."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "`test eax, eax ; je +0x12 ; push 0x5B ; pop edx` - 0x5B is the ASCII character '[' loaded into edx as an argument to a character-scan helper (FUN_0040667f). Code scans for ']' (0x5D) then '[' (0x5B) delimiters - classic IExpress bracket-section config parser, not an evasion.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "symbolic/07_symbolic_report.md:123",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Surrounding code shows a scan for ']' then for '[' characters (FUN_0040667f called twice with edx=0x5D then edx=0x5B). This is bracket-delimited section parsing for the embedded cabinet config block, not an anti-analysis check."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 33 FD FF FF 8D 95 F0 FE FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "`test eax, eax ; je rel32(-0x2CD) ; lea edx, [ebp-0x110]` - specific backward branch from the config parser loop, no match in this exact byte form.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; pattern absent from the binary."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Same generic indirect IAT-call encoding matched 64 times across benign KERNEL32/ADVAPI32/msvcrt imports; not an evasion signature.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Six-byte wildcard matches every IAT import-thunk call site in the image. No anti-analysis target (IsDebuggerPresent, GetTickCount, NtQueryInformationProcess) is present in the sampled sites; this is ordinary IExpress runtime call plumbing."
+        }
+      ]
+    }
+  ]
+}

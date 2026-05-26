@@ -1,0 +1,123 @@
+{
+  "sha256": "e486d481c158ed9d1255cdaf616b8657bc14ac82926d40ad696a7cb5cc86965d",
+  "sample_assessment": {
+    "malware_family": "MSVC 2008 dropper/unpacker (zlib inflate + RC4/XOR; IsDebuggerPresent; runtime import resolution)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug via IsDebuggerPresent import @ 0x41b0a0",
+        "evidence": "static/05_behavior_hypotheses.md:44"
+      },
+      {
+        "evasion": "process enumeration via CreateToolhelp32Snapshot / Module32First/Next",
+        "evidence": "static/05_behavior_hypotheses.md:69"
+      },
+      {
+        "evasion": "anti-sandbox .NET fingerprinting (Cor_Enable_Profiling, mscorjit.dll, clrjit.dll)",
+        "evidence": "symbolic/07_symbolic_report.md:38"
+      },
+      {
+        "evasion": "runtime import resolution via GetProcAddress/LoadLibraryA (T1129)",
+        "evidence": "static/05_behavior_hypotheses.md:88"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 75 08 E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic MSVC calling-convention fragment: `push dword ptr [ebp+8]` followed by a near `call rel32`. This is the universal pattern for forwarding the first stack argument into a callee; it appears 64 times scattered through CRT / inflate / helper routines (e.g., 0x40B755 forwards arg to a string helper; 0x40B7C7 forwards into strlen-like; 0x40AF7D is inside a stack-string init). None of the concrete call targets or surrounding code implement an evasion check \u2014 no CMP against PEB, no TSC, no GetTickCount, no IsDebuggerPresent path.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040B755: push dword ptr [ebp + 8]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 hits indicates the pattern is indistinguishable from routine MSVC argument forwarding. None of the first five disassembled hits show evasion semantics (they call string helpers, allocators, and generic pass-through thunks). Skipping a `push arg; call fn` will only break normal control flow, not bypass any gating predicate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 FF 15 ?? ?? ?? ??",
+          "hit_count": 10,
+          "semantic_interpretation": "Argument forwarding to an IAT-resolved Win32 API: `push [ebp+8]; call dword ptr [IAT]`. Observed targets in the 5 shown hits are Sleep/GetModuleHandleW loop (0x40E77C), ExitProcess (0x40E7FC), SetFilePointer (0x4118FD-region) and InitializeCriticalSectionAndSpinCount (0x4138AF). These are ordinary CRT/runtime plumbing; none are anti-debug/anti-VM probes (no NtQueryInformationProcess, NtSetInformationThread, IsDebuggerPresent, CheckRemoteDebuggerPresent, GetTickCount delta, QueryPerformanceCounter, cpuid, etc.). The Sleep+GetModuleHandleW loop at 0x40E775 is a module-load wait loop capped at 60 s \u2014 behaviour consistent with a DLL-readiness poll, not a sandbox timing check.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040E77F: call dword ptr [0x41b0a4]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Every observed call target is a benign runtime API used for normal program operation. The IsDebuggerPresent IAT slot (0x41b0a0) is NOT among the resolved targets for this pattern's hits, so the pattern doesn't actually touch the anti-debug entry documented by the analyst. Skipping these instructions perturbs CRT/loader plumbing only."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ?? 59",
+          "hit_count": 1,
+          "semantic_interpretation": "`call dword ptr [IAT]; pop ecx` \u2014 a cdecl-cleanup pattern after a 1-arg IAT call. Single hit at 0x40E879; surrounding context was truncated in the evidence block but this shape is the canonical MSVC cleanup sequence for a 1-DWORD pushed argument to a stdcall/cdecl API.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 70,
+          "disasm_anchor": "0x0040E879: (FF 15 ?? ?? ?? ?? 59) call [IAT]; pop ecx",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Only one hit with no disassembly window shown in the evidence. Shape is generic IAT call + cdecl pop, not an evasion predicate. No way to skip this without breaking ordinary API call cleanup."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "Canonical MSVC function prologue immediately followed by `push [ebp+8]`: `push ebp; mov ebp, esp; push dword ptr [ebp+8]`. Hits at 0x40D2BF and 0x40E7F0 are entry points of small wrapper thunks that forward their sole argument to an internal helper (0x40D2C5 calls 0x40D281; 0x40E7F6 calls 0x40E7C3). Both functions end with straight `call` + `ret`, no comparison, no branch on any CPU/OS state.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040D2BF: push ebp",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is literally the MSVC frame-setup + first-arg-forward idiom. Neither wrapper contains any evasion logic; skipping the prologue merely corrupts the stack frame."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Same as rule 1's pattern0 \u2014 `push [ebp+8]; call rel32`. 64 hits across CRT/inflate/helper routines; none of the shown disassembly windows implement an evasion predicate.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040B755: push dword ptr [ebp + 8]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Identical pattern to rule 1 pattern0 \u2014 a hit-count of 64 on a 6-byte stdcall-forwarding shape is diagnostic of generic MSVC plumbing, not an evasion check."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 FF 15 ?? ?? ?? ??",
+          "hit_count": 10,
+          "semantic_interpretation": "Same as rule 1's pattern1 \u2014 `push [ebp+8]; call [IAT]`. Observed targets (Sleep, GetModuleHandleW, ExitProcess, SetFilePointer, InitializeCriticalSectionAndSpinCount) are routine runtime/loader APIs, not anti-debug/anti-VM probes.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040E77F: call dword ptr [0x41b0a4]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same pattern as rule 1 pattern1; IsDebuggerPresent (IAT 0x41b0a0) is NOT among the hit targets. Skipping perturbs ordinary API dispatch only."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

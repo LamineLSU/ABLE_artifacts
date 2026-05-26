@@ -1,0 +1,111 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax followed by short je +0x12, then push 0x5b ('[') / pop edx / mov ecx,esi / call 0x40667f. This is inside the WExtract CLI/command-line parser (near a neighboring test for 0x5d ']'). The call at 0x40667f is a character/substring scanning helper. The branch implements bracket-matching in the argument parser, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 82,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:0",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "IExpress WExtract engine (wextract.pdb confirmed). The surrounding code tests for ']' and '[' characters in CLI argument parsing \u2014 classic bracket/delimiter handling, not anti-debug/anti-VM. Skipping this branch would only corrupt argument parsing."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 33 FD FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern not present in binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits in the on-disk PE image."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic x86 indirect call-through-IAT (call dword ptr [imm32]). The first five hits resolve to msvcrt!_vsnprintf, kernel32!LoadLibraryA, kernel32!GetProcAddress, advapi32!AllocateAndInitializeSid, and another IAT thunk \u2014 ordinary Win32 API invocations used by the IExpress installer for CLI formatting, DLL loading, and privilege setup.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:88",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "`FF 15 ?? ?? ?? ??` is the generic IAT-call opcode; it matches virtually every imported API call in any PE. The analyst attributes these calls to standard IExpress behavior (LoadLibraryA/GetProcAddress for advpack.dll, privilege setup for SeShutdownPrivilege). No evasion-specific API is being bypassed."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 25 05 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern not present in binary (the final relative offset 25 05 00 00 does not match any call site).",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits; the preceding pattern that did match used call offset 05 05 00 00, not 25 05 00 00."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "0F 84 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic 6-byte near-je (conditional jump, jz rel32). Hits land in wildly different contexts: OpenProcessToken success-check (0x4018FA), a CompareStringA/character-compare branch (0x401BD3), GetFileAttributesA error branch (0x401C07), LocalAlloc NULL-check (0x401C61), etc. These are normal success/error branches around Win32 APIs.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x004018FA: je 0x4019c9",
+          "analyst_citation": "static/05_behavior_hypotheses.md:0",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "`0F 84 ??` is the most common conditional branch opcode in any x86 binary. The hit contexts (token-privilege error handling, file-attribute validation, LocalAlloc NULL-guard, CompareStringA) are standard IExpress installer plumbing documented by the analyst as non-malicious. Patching these branches would just break normal error handling, not bypass any anti-analysis check."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Identical to v2 pattern2 \u2014 generic IAT call opcode. Hits are benign Win32 API calls (msvcrt._vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, \u2026) used by the IExpress WExtract wrapper.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040182C: call dword ptr [0x40a09c]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:88",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Universal IAT-call opcode. The analyst's capa-based review documents these call sites as standard dynamic-import resolution for advpack.dll / shell32.dll (H5, MEDIUM confidence, treated as legitimate IExpress behavior). No evasion primitive is gated by these calls."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress WExtract self-extracting cabinet installer (wextract.pdb) \u2014 benign wrapper; embedded .rsrc cabinet payload unanalyzed",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (speculative hypothesis only)",
+        "evidence": "combined/combined_report.md:306: 'Does the cabinet extraction routine perform any unusual pre-extraction checks (anti-VM, anti-debug)?' \u2014 listed as an open question, never confirmed."
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "bcc93733d6ff8d18398d636bee9596b1e1eaa42a58d0964ec118cea16c0623a9"
+}

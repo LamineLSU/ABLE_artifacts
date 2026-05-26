@@ -1,0 +1,119 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? 6A 5B 5A",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax ; je short ; push 0x5B (literal '[') ; pop edx \u2014 the eax is the return of a call to 0x40667f invoked with ecx=esi and edx=0x5D ('[') then edx=0x5B (']'). This is a character-classification / bracket-scan helper inside a parser, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:132",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The surrounding ops push ASCII bracket chars ('[' 0x5B / ']' 0x5D) into edx and call the same helper 0x40667f twice \u2014 classic IExpress SED parameter parser / tokenizer. Analyst reports state the container has no anti-debug/anti-vm/timing checks. Skipping this branch would only perturb string parsing, not lift a sandbox gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ??",
+          "hit_count": 20,
+          "semantic_interpretation": "Generic `call rel32 ; add esp, N` \u2014 cdecl call-site cleanup emitted by MSVC for every stdio/CRT-style helper. Examples in the evidence show calls to 0x40171e (error printer) and 0x4072af (string util) followed by `add esp, 0x10` / `add esp, 0x18` / `add esp, 0xc` \u2014 no evasion APIs near any hit.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401DEB: call 0x40171e",
+          "analyst_citation": "static/10_reporting_draft.md:132",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This byte pattern matches ubiquitous MSVC cdecl call plumbing. 20 hits covering unrelated call sites (including error reporting, string copy, registry enumeration) demonstrate it's a compiler idiom, not an evasion primitive. Skipping the call+cleanup would just corrupt the stack."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic IAT indirect call `call dword ptr [imm32]`. Hits resolve to benign/installer APIs \u2014 msvcrt!_vsnprintf, kernel32!LoadLibraryA, kernel32!GetProcAddress, advapi32!AllocateAndInitializeSid, kernel32!GetSystemDirectoryA, etc. No IsDebuggerPresent / NtQueryInformationProcess / VMCI APIs appear in the IAT per the analyst.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:111",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 hits on every IAT call site in the binary \u2014 this is the canonical x86 indirect-call prologue, not an evasion signature. Analyst explicitly confirmed IsDebuggerPresent is NOT in the IAT and the container has zero anti-debug logic."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 ?? ??",
+          "hit_count": 5,
+          "semantic_interpretation": "test eax,eax ; je +0x12 \u2014 generic success-check branch. Aligned hits occur after GetSystemDirectoryA (0x40230B) and inside the bracket-scan parser (0x40615A / 0x40617A); other 'hits' fall mid-instruction (misaligned). No check targets PEB/TEB/VM artifacts.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040230B: test eax, eax",
+          "analyst_citation": "symbolic/07_symbolic_report.md:81",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The real hits follow benign installer APIs (GetSystemDirectoryA) or a SED string tokenizer. Skipping the jz branch bypasses ordinary error handling, not an evasion gate. Several 'hits' are misaligned inside other instructions and would not execute as disassembled."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Same as rule1/pattern2 \u2014 generic IAT indirect call covering every imported API invocation (CRT, kernel32, advapi32, version). No evasion-API call site matched.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "combined/combined_report.md:352",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Matches every indirect IAT call in the binary \u2014 LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, _vsnprintf. None of these are anti-debug/anti-vm primitives; IsDebuggerPresent, NtQueryInformationProcess, and the VMware 0x5658 port check are all absent per the analyst."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax ; je rel32 \u2014 long-form conditional-zero branch. Example hits: after OpenProcessToken (0x4018F8) as part of SE_SHUTDOWN_NAME elevation path; after GetFileVersionInfoSizeA (0x40294D); after internal helpers (0x402935). These are standard MSVC 'did the API succeed?' branches, not evasion checks.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:118",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Each hit sits immediately after a benign Win32 API whose BOOL return is being tested (OpenProcessToken for privilege-escalation, GetFileVersionInfoSizeA for version resource, GlobalLock). No hit is adjacent to a debugger/VM/timing API. This is the MSVC long-branch idiom for normal error handling in the IExpress container."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress SFX container (wextract.exe)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (ruled out)",
+        "evidence": "static/10_reporting_draft.md:132 \u2014 no IsDebuggerPresent/CheckRemoteDebuggerPresent/NtQueryInformationProcess; symbolic/06_hypothesis_verification.md:111 \u2014 IsDebuggerPresent NOT in IAT"
+      },
+      {
+        "evasion": "timing_check (ruled out)",
+        "evidence": "symbolic/06_hypothesis_verification.md:118 \u2014 GetTickCount/QueryPerformanceCounter used only for progress timing; static/05_behavior_hypotheses.md:121 \u2014 MSVC CRT multi-init guard, not anti-race"
+      },
+      {
+        "evasion": "anti_vm (ruled out)",
+        "evidence": "symbolic/06_hypothesis_verification.md:115 \u2014 0 occurrences of IN (VMware port 0x5658)"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "be49c4237fff912ad0e40de986a10d4101eaac5f7c86cc33937f1c2e91c7b916"
+}

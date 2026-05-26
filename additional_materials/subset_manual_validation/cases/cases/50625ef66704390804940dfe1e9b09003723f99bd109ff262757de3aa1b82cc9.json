@@ -1,0 +1,67 @@
+{
+  "rules": [
+    {
+      "iteration": 0,
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v1",
+      "yar_file": "deepseek-r1_7b_v1_iter0.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "6A ?? 53 6A 5E ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Sequence of push imm8 / push ebx / push imm8 / push esi / ?? \u2014 would normally be argument setup for a stdcall, but this exact byte pattern does not appear anywhere in the image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits in the on-disk PE; the pattern cannot bypass anything because it corresponds to no instruction in this binary."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Bare `call rel32` opcode with a fully wildcarded 4-byte displacement. This matches every direct CALL in the image as well as any stray 0xE8 byte inside immediates, strings, or data (e.g. the hit at 0x00401837 is actually the E8 displacement byte of `mov dword ptr [ebp-0x18], esi` / 89 75 E8, not a CALL). The hits at 0x004016C1 and 0x0040172E are ordinary intra-module calls to 0x4017A1 \u2014 generic control-flow plumbing, not an evasion check. The hits at 0x0040147F/0x0040167F land in what is clearly string/data (preceded by `aad 0x4d; retf`) being linearly disassembled as code.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x004016C1: call 0x4017a1",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern is a single CALL opcode with a wildcarded displacement \u2014 it is the most generic x86 control-transfer sequence possible. 64 hits across .text and data, none corresponding to any anti-debug/anti-VM/timing/opaque-predicate construct documented by the analyst. The binary is Microsoft wextract.exe; analyst found IsDebuggerPresent anti-debug but those checks do not match this signature. Skipping E8 xx xx xx xx would merely break normal program control flow, not bypass any evasion gate."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF C4 ?? 85 C0 0F",
+          "hit_count": 0,
+          "semantic_interpretation": "`inc esp ; ?? ; test eax, eax ; 0F..` \u2014 would be a post-call return-value test, but this exact sequence is not present in the image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk \u2014 pattern cannot be a real bypass of anything in this sample."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft wextract.exe (IExpress SFX stub; benign/legitimate Microsoft binary per analyst reports)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug",
+        "evidence": "symbolic/07_symbolic_report.md:124 \u2014 IsDebuggerPresent calls; symbolic/06_hypothesis_verification.md:96 \u2014 Anti-debug via IsDebuggerPresent"
+      },
+      {
+        "evasion": "anti_vm (refuted)",
+        "evidence": "symbolic/06_hypothesis_verification.md:131 \u2014 No CPUID-based VM detection instructions found; H6 REFUTED at line 149"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "50625ef66704390804940dfe1e9b09003723f99bd109ff262757de3aa1b82cc9"
+}

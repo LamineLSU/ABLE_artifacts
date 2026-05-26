@@ -1,0 +1,106 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v2_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "53 FF 15 ?? ?? ?? ??",
+          "hit_count": 23,
+          "semantic_interpretation": "Generic `push ebx ; call dword ptr [IAT]` sequence used wherever ebx is the last argument pushed before an indirect import call. Observed IAT targets across hits include msvcrt!_vsnprintf, kernel32!LocalAlloc, kernel32!GetProcAddress, and other ordinary installer APIs. Not an evasion primitive.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00402FC6: call dword ptr [0x40a09c]   [IAT: KERNEL32.dll!GetProcAddress]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches a thin `push reg ; call [IAT]` prologue that appears 23 times across heterogeneous IAT targets (vsnprintf, LocalAlloc, GetProcAddress, GetTokenInformation, etc.). It is structural IAT-call glue, not an evasion check; skipping it only breaks the calling convention."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 FF 15 ?? ?? ?? ??",
+          "hit_count": 10,
+          "semantic_interpretation": "`push dword [ebp+8] ; call dword ptr [IAT]` \u2014 forwarding the first stack argument (typically hWnd) to an imported API. Observed IAT targets are USER32!EndDialog, USER32!SendDlgItemMessageA, USER32!SetForegroundWindow etc. Dialog-plumbing, not evasion.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040313B: call dword ptr [0x40a1e0]   [IAT: USER32.dll!EndDialog]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Every sampled hit targets benign USER32 dialog APIs (EndDialog, SendDlgItemMessageA, SetWindowTextA, etc.) as part of the IExpress progress-dialog handler. No anti-debug/anti-vm/timing context at any site."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "59 E8 ?? ?? ?? ??",
+          "hit_count": 23,
+          "semantic_interpretation": "`pop ecx ; call rel32` \u2014 stack cleanup followed by a relative call. Only the first hit (0x406A0D) is in .text and is a __scrt-style runtime initializer epilogue; the remaining 22 hits land inside the .rsrc cabinet blob (compressed/random data), not executable code.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00406A0D: pop ecx",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The single .text hit is the CRT scavenger sequence after __setusermatherr; the other hits fall inside the embedded IExpress cabinet (.rsrc) where capstone is disassembling compressed data as spurious instructions. Not an evasion primitive."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 9,
+          "semantic_interpretation": "`call dword ptr [IAT] ; test eax,eax ; je near` \u2014 the stock Win32 error-check idiom applied after any API. Concrete IAT targets at the hits are ADVAPI32!OpenProcessToken, VERSION!GetFileVersionInfoA, USER32!GetDlgItemTextA \u2014 all legitimate installer calls (the OpenProcessToken site is the SeShutdownPrivilege path documented in H3).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x004018F2: call dword ptr [0x40a014]   [IAT: ADVAPI32.dll!OpenProcessToken]",
+          "analyst_citation": "D:\\malware_cases\\45a6028f5eeb500f7a7b10aa30d96ab7f3f3f30308ccf6a9ebbc2bbbdfd66654\\static\\hypotheses.md:H3",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern is the universal `call API; if (!eax) fail` template. Hits target shutdown-privilege acquisition, version-info reads, and dialog-text reads \u2014 all functionally required installer code per the H3 analysis. Forcing the JE not-taken would cause the installer to continue into error-handling paths with garbage outputs, not unlock gated malware behavior."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? A1 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Not present in the image.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 byte-exact matches; nothing to classify."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "53 FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "`push ebx ; call [IAT] ; test eax,eax ; je near` \u2014 the same canonical Win32 error-check idiom as pattern0, with one additional push. Only one hit (0x00405A12); the evidence block shows the address but does not expand the surrounding IAT target. Structurally indistinguishable from benign API-call/error-check plumbing.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 65,
+          "disasm_anchor": "0x00405A12: push ebx ; call dword ptr [IAT]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit in a wextract.pdb-bearing installer with no analyst note at 0x405A12 for evasion behavior. The byte signature only constrains `push ebx / indirect call / test / je` \u2014 a generic API-return check. No evidence it implements an evasion gate."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress/WExtract SFX host (wextract.pdb, 2022-05-24 build) carrying an embedded cabinet payload; outer host itself is not evasion-gated",
+    "evasions_manual_pipeline_found": [],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "45a6028f5eeb500f7a7b10aa30d96ab7f3f3f30308ccf6a9ebbc2bbbdfd66654"
+}

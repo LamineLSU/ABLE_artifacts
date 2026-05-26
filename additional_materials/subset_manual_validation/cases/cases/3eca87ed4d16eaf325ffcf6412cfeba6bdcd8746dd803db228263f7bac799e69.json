@@ -1,0 +1,263 @@
+{
+  "sha256": "3eca87ed4d16eaf325ffcf6412cfeba6bdcd8746dd803db228263f7bac799e69",
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress/WExtract Self-Extracting Cabinet (wextract.pdb)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug via int 3 on CLI buffer overflow",
+        "evidence": "static/10_reporting_draft.md:84 - FUN_00406e2a followed by swi(3) on oversize CLI tokens"
+      },
+      {
+        "evasion": "SEH frame installation (__SEH_prolog4/__SEH_epilog4)",
+        "evidence": "static/10_reporting_draft.md:214 - SEH frames in FUN_00406a60"
+      },
+      {
+        "evasion": "INF section injection guard (bracket filtering 0x5b/0x5d)",
+        "evidence": "static/10_reporting_draft.md:204 - bracket check prevents /C: INF section injection"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 00 ?? 04 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "CALL rel32 followed by arbitrary bytes; pattern did not match on-disk bytes.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits in the binary, so no bypass possible."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "74 ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic short JE rel8 with one following byte; many hits fall inside .rsrc data (CAB payload) or ASCII strings ('is progr...'), not real branches.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00000000: imul esi, dword ptr [ebx + 0x20], 0x676f7270",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "3-byte pattern is too generic; hits are mostly in .rsrc/data (capstone interprets as junk) and generic JE branches, not evasion checks."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ??",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8; pop edx; mov ecx, esi; call \u2014 a standard two-arg thiscall helper invocation (FUN_004066c8/0x40667f is a string-search/char-locate helper used for '.' and '[' / ']' bracket scans).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 75,
+          "disasm_anchor": "0x00406150: push 0x5b",
+          "analyst_citation": "static/10_reporting_draft.md:204",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Hits at 0x406150/0x40615E/0x406170/0x40617E scan the command line for '[' (0x5B) and ']' (0x5D) \u2014 the documented INF-section-injection guard. Skipping these checks would bypass a defensive input filter, but the filter is not an anti-analysis evasion; the '.' (0x2e) scans at 0x401BC7/0x401D73 are extension/path separator checks. Classified as control-flow/input-validation rather than sandbox evasion."
+        }
+      ],
+      "rule_verdict": "MOSTLY_FALSE"
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v1_iter1.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8/pop edx/mov ecx,esi/call/test eax,eax \u2014 the char-scan helper pattern; result tested to branch on presence/absence of character.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 75,
+          "disasm_anchor": "0x00406150: push 0x5b",
+          "analyst_citation": "static/10_reporting_draft.md:204",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Same helper pattern as the prior rule. Hits implement '.'/'['/']' scans for CLI/INF parsing; skipping the subsequent TEST/JE just reroutes control flow in the parser, not an anti-analysis evasion."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call/add esp,N/test eax,eax/je rel32 \u2014 stdcall return-checked call; absent from binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "74 1E ?? ?? ?? ??",
+          "hit_count": 6,
+          "semantic_interpretation": "JE +0x1E followed by 4 wildcards; only the 0x00404BDA hit is real code (a je guarding an arithmetic branch in a lookup table), the other four fall inside .rsrc (CAB/random bytes) and are not executable.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x00404BDA: je 0x404bfa",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The single code hit is a je inside a file-offset lookup routine (sub eax,0; je) \u2014 generic control flow, not evasion. Other hits are inside .rsrc CAB data (not instructions)."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v3_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "test eax,eax / je rel8 / 4 wildcard bytes \u2014 canonical WinAPI return-value check pattern (HRESULT/BOOL check after a kernel32/advapi32 call).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401835: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits gate returns from GetProcAddress, AllocateAndInitializeSid, GetTokenInformation \u2014 standard 'call succeeded?' plumbing, not evasion. Skipping these would just skip legitimate error handling."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax, 0x1000 / jb rel32 \u2014 size-threshold branch; not in binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "CALL rel32 + 1 wildcard byte \u2014 effectively matches any near-call; trivially generic.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004016A1: call 0x401781",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches arbitrary intra-module calls (e.g., to helper FUN_401781, FUN_406ce0). Not an evasion check \u2014 just generic function dispatch."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "53 E8 ?? ?? ?? ??",
+          "hit_count": 11,
+          "semantic_interpretation": "push ebx (often as 0-arg / NULL) / call rel32 \u2014 generic stdcall thunk prolog, e.g. calling FUN_4044b9 cleanup/free helper.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004043BF: push ebx",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "push ebx + call is generic argument-passing before a call; not an evasion gate. Several .rsrc hits are inside CAB data."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "0F 84 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "JE rel32 \u2014 pure long conditional branch opcode; matches every such branch in the binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x004018FA: je 0x4019c9",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits include the OpenProcessToken/GetFileAttributesA/LocalAlloc success branches \u2014 normal error-handling plumbing. Pattern is indistinguishable from any long JE."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax / je rel32 \u2014 'if (!api_returned_ok) bail' \u2014 canonical WinAPI return check.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits gate OpenProcessToken, GetFileVersionInfoSizeA, GlobalAlloc, GlobalLock \u2014 standard success checks, not evasion (no time, PEB, IsDebuggerPresent, CPUID, registry-VM-key reads, etc.)."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / je +0x12 / call rel32 \u2014 opaque-predicate-style skip-over-call shape; not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax / je rel32 \u2014 canonical WinAPI success check.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same WinAPI-return-check pattern; gates OpenProcessToken/GetFileVersionInfoSizeA/GlobalAlloc \u2014 error handling, not evasion."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "call dword ptr [imm32] \u2014 generic indirect IAT call; matches every IAT dispatch in the binary.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits target msvcrt._vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid \u2014 these are routine IAT calls. Skipping an IAT call is not a 'bypass' of any evasion check; it's just disabling the program's normal API usage."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

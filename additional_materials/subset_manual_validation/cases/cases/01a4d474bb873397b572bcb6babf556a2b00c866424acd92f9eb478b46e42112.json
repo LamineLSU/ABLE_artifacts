@@ -1,0 +1,71 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 20,
+          "semantic_interpretation": "Generic `call rel32; test eax, eax; je rel32` idiom \u2014 a wildcarded near-call followed by zero-test and conditional jump. Hits cover internal helper calls (e.g., string scans at 0x401BCC/0x40617A area, IExpress directive parsing at 0x402F48) that check return codes for normal control-flow gating, not evasion. The call right before 0x401BCC pushes 0x2e ('.') and is a character-search helper, not an anti-debug/anti-VM probe.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BCC: call 0x4066c8",
+          "analyst_citation": "static/05_behavior_hypotheses.md:111",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches the universal `call/test/jz` epilogue used everywhere in MSVC-compiled code. The analyst report explicitly states there is no IsDebuggerPresent/NtQueryInformationProcess/timing anti-debug in this wextract.exe wrapper, and that SEH usage is standard CRT. None of the 20 hits anchor to a documented evasion VA. Skipping these would just perturb generic error-handling branches in IExpress cabinet/locale parsing logic."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "`test eax, eax; je +0x12; push 0x5b` \u2014 anchors to a character-class scan loop (preceding hit pushes 0x5d ']' and calls helper 0x40667f, then this site pushes 0x5b '['). This is bracket/path parsing logic in the IExpress directive parser, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:127",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit inside a `]`/`[` character-search sequence used by the IExpress directive/INF parser \u2014 completely unrelated to anti-debug or anti-VM. The pushed immediates (0x5b/0x5d) are ASCII bracket literals, definitive evidence of string parsing. Skipping the jz only changes which branch of the parser executes."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Wildcarded `call dword ptr [imm32]` \u2014 every indirect IAT call. Hits include _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, GetFileVersionInfoSizeA, GlobalAlloc, CreateEventA, CompareStringA \u2014 none of which are evasion-specific. These are normal Win32 API invocations from CRT/IExpress code.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:111",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The 6-byte `FF 15` opcode form matches every single IAT-resolved call in the binary (64 hits). It is not selective for evasion APIs \u2014 the targets observed are LoadLibraryA, GetProcAddress, allocate-SID, version-info, and CRT helpers, all benign IExpress wrapper functionality. Skipping arbitrary IAT calls would corrupt normal program operation rather than bypass any check. Analyst confirms no anti-debug/anti-VM API usage in this binary."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress self-extracting wrapper (wextract.exe-based dropper) carrying two embedded payloads nEt94em74.exe and fsK73lp.exe",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (claimed by YARA, refuted by analyst)",
+        "evidence": "static/05_behavior_hypotheses.md:109-111 \u2014 SEH_Save/SEH_Init flagged as antidebug_antivm but determined to be standard MSVC __SEH_prolog4/__SEH_epilog4; no IsDebuggerPresent/NtQueryInformationProcess/CheckRemoteDebuggerPresent/timing checks observed."
+      },
+      {
+        "evasion": "anti_vm (none present)",
+        "evidence": "static/05_behavior_hypotheses.md:112 \u2014 no VMware/VirtualBox/QEMU/vbox strings present in binary."
+      },
+      {
+        "evasion": "timing (false positive)",
+        "evidence": "symbolic/07_symbolic_report.md:36 and combined/combined_report.md:458 \u2014 GetTickCount/QueryPerformanceCounter calls are CRT __security_init_cookie seed generation, not anti-analysis timing."
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "01a4d474bb873397b572bcb6babf556a2b00c866424acd92f9eb478b46e42112"
+}

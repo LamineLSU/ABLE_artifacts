@@ -1,0 +1,115 @@
+{
+  "rules": [
+    {
+      "iteration": 2,
+      "model": "llama3.1_8b",
+      "yar_file": "llama3.1_8b_v1_iter2.yar",
+      "prompt_version": "v1",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 5,
+          "semantic_interpretation": "Generic 'mov ecx, esi ; call helper ; test eax, eax ; je' sequence inside the IExpress command-line / INF argument parser (FUN_00405c9e at 0x401BCA, FUN_00406161/0x6181/0x619C inside the same parser). The immediately preceding `push 0x2e / pop edx` (0x2e='.') and following CompareStringA call to `/C:`, `[Version]`, `[Strings]` etc. shows this is the scanner that looks for '.' / ']' / '[' characters while walking option strings. Not an evasion gate.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00401BCA: mov ecx, esi",
+          "analyst_citation": "static/10_reporting_draft.md:296",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All five hits land in the IExpress /C:, /D:, /T: switch parser and the INF key parser (confirmed by the CompareStringA call to '/C:' style tokens and the surrounding char literals 0x2e '.', 0x5b '[', 0x5d ']'). Patching the je in any of these sites only corrupts argument parsing, not a sandbox/debug gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1 ; je +0x12 ; mov ecx,[ebp-8] - would typically mark a small state compare, but byte pattern is absent on-disk.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor reports 0 byte-exact hits; rule cannot be firing on this sample."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax, 0x1000 ; jb - could be a page-size / buffer-size compare, but absent on-disk.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits reported by the pre-processor; the pattern does not match any location in the binary."
+        }
+      ]
+    },
+    {
+      "iteration": 0,
+      "model": "llama3.1_8b",
+      "yar_file": "llama3.1_8b_v2_iter0.yar",
+      "prompt_version": "v2",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; je rel32 ; mov eax,[ebp+x] - a very generic null/zero check and stack reload. Not present byte-exactly.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on-disk; rule pattern does not appear in this image."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32 ; add esp,imm8 ; test eax,eax ; je rel32 - generic cdecl call result check. Absent.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor reports 0 hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8 ; pop edx ; mov ecx, esi ; call helper ; test eax, eax \u2014 identical to the IExpress command-line/INF parser idiom at FUN_00405c9e/FUN_00406xxx. The imm8 values observed are 0x2e ('.'), 0x5b ('['), 0x5d (']'), i.e. character-search tokens into the `/C:`, `/D:`, `[Version]`, `[Strings]` argument walker. Not an evasion.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "static/10_reporting_draft.md:296",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All six hits sit inside the wextract.exe IExpress argument/INF parser (FUN_00405c9e and its callees). The subsequent CompareStringA invocations against literals like '/C:' (pushed at 0x401BDB=0x401174) and '/D:' (0x4011bc) confirm this is benign command-line processing, not anti-analysis logic. Skipping the helper/test/jcc perturbs argument parsing only."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress SFX wrapper (wextract.exe) \u2014 benign/dual-use; no malicious payload extracted from the binary alone",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_sandbox (hypothesized, unconfirmed)",
+        "evidence": "static/10_reporting_draft.md:296 notes FUN_00402bfb (WinMain) not yet decompiled and may contain anti-sandbox branches"
+      },
+      {
+        "evasion": "anti_debug (capa B0013.001 Analysis Tool Discovery, hypothesized)",
+        "evidence": "symbolic/06_hypothesis_verification.md:94 \u2014 capa rule fired but analyst could not confirm a real check; angr found no constraints"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "4e3612b8316d3d0bbe70d579f2326ddef2188a4312581d1d18d102376f6bb021"
+}

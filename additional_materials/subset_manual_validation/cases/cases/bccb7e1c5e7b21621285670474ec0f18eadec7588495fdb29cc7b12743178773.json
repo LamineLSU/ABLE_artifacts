@@ -1,0 +1,119 @@
+{
+  "sha256": "bccb7e1c5e7b21621285670474ec0f18eadec7588495fdb29cc7b12743178773",
+  "sample_assessment": {
+    "malware_family": "Microsoft WExtract (IExpress self-extracting archive, likely benign engine wrapping unknown CAB payload)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (ruled out)",
+        "evidence": "static/05_behavior_hypotheses.md:81 \u2014 YARA antidebug_antivm category matched, but actual triggers are SEH macros, not IsDebuggerPresent/CPUID timing"
+      },
+      {
+        "evasion": "timing (ruled out)",
+        "evidence": "static/05_behavior_hypotheses.md:82 \u2014 No NtQueryInformationProcess, CheckRemoteDebuggerPresent, or RDTSC-based timing checks in imports"
+      },
+      {
+        "evasion": "anti_vm (ruled out)",
+        "evidence": "symbolic/06_hypothesis_verification.md:79 \u2014 angr CFG confirms no RDTSC, CPUID, or anti-VM patterns"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 25 05 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Specific literal sequence (test eax,eax; je +0x12; push 0x5B; pop edx; mov ecx,esi; call rel32) with a precise relative offset of 0x00000525. Not present in the binary at all.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits on disk. The literal encodes a specific call-offset that does not occur anywhere in this image."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 33 FD FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax followed by je rel32 with displacement 0xFFFFFD33. The exact displacement does not appear in the binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Even if matched, test/je patterns are MSVC return-value checks, not evasion logic."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic x86 indirect call through an absolute 32-bit memory operand \u2014 the standard MSVC/IAT call form `call dword ptr [0x40aXXX]`. Every probed hit resolves to a benign IAT entry (msvcrt._vsnprintf, KERNEL32.LoadLibraryA, KERNEL32.GetProcAddress, ADVAPI32.AllocateAndInitializeSid, etc.).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]   [IAT: msvcrt.dll!_vsnprintf]",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:76",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches every IAT call site in the binary (64 hits). All 5 sampled hits target benign, non-evasion APIs (vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid). Analyst explicitly confirms no anti-debug/anti-VM/timing APIs are imported. Skipping these calls would break normal WExtract behavior but bypasses no evasion gate."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax; je +0x12; push 0x5B \u2014 checks the return of a preceding call at 0x40667F (a character/string search helper), then pushes '[' (0x5B). Surrounding code handles ']' (0x5D) then '[' \u2014 classic bracket-token scan, consistent with IExpress config/command-line parsing (FUN_00405c9e documented by analyst). Not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:1",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit inside a bracket-parsing loop (tests for ']' then '['), not an anti-analysis probe. No PEB read, no timing API, no debugger-info call precedes the test. Skipping this branch would only corrupt command-line / config parsing."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Same generic `call dword ptr [imm32]` IAT thunk pattern as rule-1 pattern2. All 5 probed hits are benign library calls.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]   [IAT: KERNEL32.dll!LoadLibraryA]",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:76",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 IAT calls matched; sampled targets are LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, _vsnprintf, etc. Analyst's symbolic pass confirms 154 imports contain no anti-debug, anti-VM, or timing APIs. This pattern fingerprints the entire IAT, not any evasion check."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Generic MSVC return-value test: test eax,eax; je rel32. The 5 probed sites follow benign API returns: OpenProcessToken (for SeShutdownPrivilege handling), GetTokenInformation indirect, GetFileVersionInfoSizeA, a string helper FUN_00402773, and a Unicode-char-length test (movzx eax,cx; test ax,ax; je). None are evasion-gated \u2014 they are standard 'did the API succeed?' checks.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:4",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "36 hits, all MSVC-style error-path jumps after legitimate Win32 API calls (OpenProcessToken\u2192SeShutdownPrivilege per analyst hypothesis #4, VERSION.dll calls for file metadata). None of these calls are anti-analysis. Skipping the je just forces success paths and would crash on NULL handles; does not defeat any evasion."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

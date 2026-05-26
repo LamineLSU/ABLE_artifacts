@@ -1,0 +1,79 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "Standard `test eax,eax; je short; push 0x5b` sequence after a call to 0x40667f. Given the surrounding `push 0x5d` and `push 0x5b` bytes (']' and '[' ASCII), this is a character search/match helper inside IExpress INF directive parsing, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:69",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Analyst explicitly documents the wrapper's .text section only contains IExpress extraction logic and no anti-analysis. This sequence is generic result-check + branch plumbing inside a bracket-character matcher; skipping it only perturbs control flow."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic x86 indirect CALL through IAT entry. All sampled hits resolve to benign imports: msvcrt._vsnprintf, KERNEL32!LoadLibraryA, KERNEL32!GetProcAddress, ADVAPI32!AllocateAndInitializeSid. This is the canonical `call [imp_XXX]` thunk pattern, matching every API call in a PE.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:89",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern matches any `FF 15` indirect-call instruction; there are 64 hits spanning unrelated imports (string format, DLL load, SID alloc). None of them are anti-debug/anti-VM APIs (analyst confirms IsDebuggerPresent/CheckRemoteDebuggerPresent are not imported). Skipping these just perturbs normal control flow."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "BA 04 01 00 00 03 C1 B9 42 8C 2F 00 50 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern not present on disk; would represent a specific `mov edx,0x104; add eax,ecx; mov ecx,0x2f8c42; push eax; call rel32` sequence, but the sample does not contain it.",
+          "targets_evasion": "none",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact matches in the on-disk image. Cannot bypass anything that isn't there."
+        }
+      ]
+    }
+  ],
+  "sha256": "e035c6f0110b8fe9ced16e8edbd57b14ef21773f1ff7b6f047f8b4b355892bef",
+  "sample_assessment": {
+    "malware_family": "IExpress (wextract.exe) self-extracting dropper wrapper",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (ruled out for wrapper)",
+        "evidence": "symbolic/06_hypothesis_verification.md:89 \u2014 IsDebuggerPresent/CheckRemoteDebuggerPresent NOT imported"
+      },
+      {
+        "evasion": "timing (ruled benign)",
+        "evidence": "symbolic/06_hypothesis_verification.md:96 \u2014 GetTickCount/QueryPerformanceCounter used only for IExpress extraction progress timing"
+      },
+      {
+        "evasion": "anti_vm (ruled out)",
+        "evidence": "symbolic/07_symbolic_report.md:78 \u2014 No VM detection present"
+      },
+      {
+        "evasion": "process_check (ruled out for wrapper; possibly in payloads)",
+        "evidence": "symbolic/06_hypothesis_verification.md:92 \u2014 no ollydbg/ida/wireshark/procmon strings in .text"
+      },
+      {
+        "evasion": "anti_sandbox (ruled out for wrapper)",
+        "evidence": "static/05_behavior_hypotheses.md:69 \u2014 .text contains only IExpress extraction logic"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  }
+}

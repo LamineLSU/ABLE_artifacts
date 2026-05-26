@@ -1,0 +1,371 @@
+{
+  "sha256": "5bd0e8b96a90488febabc443e9f41fe88863be75780cec9e19b5dbc868ea6789",
+  "sample_assessment": {
+    "malware_family": "unknown commodity loader / in-memory shellcode dropper",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "timing_check",
+        "evidence": "static/05_behavior_hypotheses.md:82 ~18.5M-iteration timing loop calling GetGeoInfoW/GetSystemDefaultLangID"
+      },
+      {
+        "evasion": "anti_sandbox",
+        "evidence": "symbolic/06_hypothesis_verification.md:25 H2: Anti-Sandbox via Timing Loops \u2014 CONFIRMED; 4.2M + 18.5M iteration loops"
+      },
+      {
+        "evasion": "anti_debug",
+        "evidence": "static/10_reporting_draft.md:206 IsDebuggerPresent @ 0x004010f8 (classified by symbolic layer as VS CRT infrastructure, not malware anti-debug)"
+      },
+      {
+        "evasion": "anti_sandbox",
+        "evidence": "static/05_behavior_hypotheses.md:99 H5 dual timing loops totalling ~61M iterations as multi-layer sandbox evasion"
+      },
+      {
+        "evasion": "geo_locale_check",
+        "evidence": "static/05_behavior_hypotheses.md H4: GetGeoInfoW + GetSystemDefaultLangID possibly region-locking"
+      },
+      {
+        "evasion": "iat_inflation_dead_code",
+        "evidence": "static/05_behavior_hypotheses.md H6: five dead-code guard blocks inflating IAT for static-analysis evasion"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v2_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 F7 25 00 00 4D C9 FF 75 08 ?? FF 15 3C ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern would match call + dec ebp + leave + push dword [ebp+8] + wildcard + call [IAT+0x3C....]; byte sequence does not exist in this PE.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits in the on-disk image."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "F6 A2 B7 FC EC 3B 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test byte at memory + add esp,imm + test eax,eax + jz rel32. Generic error-check after a call, but not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "9A 8A 8B CE E8 ?? ?? 8B 45 FF 15 A0 F1 42 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Begins with 9A (far CALL ptr16:32) \u2014 invalid/uncommon in a modern PE. Would end with call [0x42F1A0] via IAT.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; pattern contains an unusual far-call opcode unlikely in this binary."
+        }
+      ]
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B 45 5A 8B CE E8 ?? ?? ?? ?? FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "mov eax,[ebp+0x5A] + mov ecx,esi + call rel32 + push [ebp+8]; not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "C1 E8 08 75 10 59 FF 75 08 FF 15 3C F1 42 00",
+          "hit_count": 0,
+          "semantic_interpretation": "shr eax,8 + jne +0x10 + pop ecx + push [ebp+8] + call [0x42F13C]. Canonical PEB BeingDebugged/NtGlobalFlag sequence, but IAT slot 0x42F13C does not match this binary's IAT (IsDebuggerPresent is at 0x4010f8 per analyst).",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "static/10_reporting_draft.md:206",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; pattern references wrong IAT slot for this PE."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "A8 01 75 10 FF 75 08 FF 15 40 F1 42 00 FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "test al,1 + jne +0x10 + push [ebp+8] + call [0x42F140]. Looks like a NtGlobalFlag-style bit-test then API call, but IAT slot does not exist in this binary.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v0_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC E8 F7 25 00 00 83 F8 01",
+          "hit_count": 0,
+          "semantic_interpretation": "Function prologue (mov edi,edi + push ebp + mov ebp,esp) + call + cmp eax,1. Hot-patch prologue, generic.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "64 A1 30 00 00 00 8B 40 68 C1 E8 08 A8 01 75 10",
+          "hit_count": 0,
+          "semantic_interpretation": "mov eax, fs:[0x30] + mov eax,[eax+0x68] + shr eax,8 + test al,1 + jne +0x10. Textbook PEB NtGlobalFlag (0x68) anti-debug check.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Semantically this would be a real anti-debug check, but 0 hits in the image \u2014 sequence not present."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 FF 15 3C F1 42 00 50 FF 15 40 F1 42 00",
+          "hit_count": 0,
+          "semantic_interpretation": "push arg + call [0x42F13C] + push eax + call [0x42F140]. Two-step IAT-dispatched API pair; IAT slots not present in this binary.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "llama3.1_8b_v0_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "MOSTLY_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax + je rel32 + mov eax,[ebp+?]. Generic post-call error-check branch.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits despite being a very generic pattern \u2014 interesting, but not present."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "call rel32 + add esp,imm8 + test eax,eax + je rel32. At 0x40FEE8 this is a call into 0x40D880 (internal parsing/helper), cdecl-style stack cleanup of 0x24 bytes, then a standard error-branch that jumps to a previous instruction (je back to 0x40FE67 \u2014 loop-tail). Pure generic control-flow plumbing; nothing about the target function or the compare implements an evasion decision.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0040FEE8: call 0x40d880",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit is a generic cdecl call + error check inside an ordinary loop; not related to the analyst's documented timing/geo-evasion (which lives in FUN_00402ee2 around 0x402ee2-0x403180, not 0x40FEE8). Skipping this branch only perturbs flow, not an evasion decision."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "push imm8 + pop edx + mov ecx,esi + call + test eax,eax. Likely OO-style `this`-call pattern.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "llama3.1_8b_v1_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC E8 F7 25 00 00 83 F8 01 74 20",
+          "hit_count": 0,
+          "semantic_interpretation": "Hot-patch prologue + call + cmp eax,1 + jz +0x20. Function entry with initialization-status check.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "C1 E8 08 A8 01 75 10 FF 75 08 FF 15 3C F1 42 00",
+          "hit_count": 0,
+          "semantic_interpretation": "shr eax,8 + test al,1 + jne +0x10 + push [ebp+8] + call [0x42F13C]. Canonical PEB NtGlobalFlag anti-debug test followed by an IAT API call.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; IAT slot 0x42F13C not present in this binary."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 A0 F1 42 00",
+          "hit_count": 0,
+          "semantic_interpretation": "call [0x42F1A0] \u2014 single IAT thunk call; no evasion context.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "llama3.1_8b_v2_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "rule_verdict": "MOSTLY_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax + je rel32 + mov eax,[ebp+?]. Generic error-check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "Same generic cdecl-call + test-eax + je sequence as the v0 rule. At 0x40FEE8 the hit sits inside an ordinary parsing/helper routine; the je target is a loop-backedge (0x40FE67), not a gated evasion path.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0040FEE8: call 0x40d880",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Identical to llama3.1_8b_v0_iter1 pattern1: generic control-flow plumbing, not one of the documented evasions (timing, geo, NtGlobalFlag)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "push imm8 + pop edx + mov ecx,esi + call + test eax,eax; thiscall-style invocation.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "llama3.1_8b_v3_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B EC 83 E4 F0 3D ?? ?? ?? ?? 74 12",
+          "hit_count": 0,
+          "semantic_interpretation": "mov ebp,esp + and esp,0xFFFFFFF0 + cmp eax,imm32 + jz +0x12. Aligned-stack prologue with an input-size check.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax + je rel32 + mov eax,[ebp-4]. Generic error-branch with canary reload.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,0x1000 + jb rel32. Memory-size / page-size threshold compare (commonly seen in anti-VM available-memory checks or CRT malloc thresholds).",
+          "targets_evasion": "memory_check",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; semantically the closest thing to the claimed antivm_checks_available_memory CAPE signature but simply not present in this PE."
+        }
+      ]
+    }
+  ]
+}

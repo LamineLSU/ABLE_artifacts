@@ -1,0 +1,123 @@
+{
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v2_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "64 A1 30 00 00 00 8B 40 68 C1 E8 08",
+          "hit_count": 0,
+          "semantic_interpretation": "PEB access via fs:[0x30], reading PEB+0x68 (NtGlobalFlag) and shifting right by 8 \u2014 classic anti-debug check pattern. However, this byte sequence does not appear in the on-disk image.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Pattern targets the PEB NtGlobalFlag anti-debug idiom. The pre-processor reports zero byte-exact hits in the 369KB PE image, so the rule cannot bypass anything it does not match. Analyst did document IsDebuggerPresent-based anti-debug via IAT (0x004010f8), but that is a different mechanism (IAT call) than this PEB-walk pattern."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B 40 68 C1 E8 08 A8 01 75 10 FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "Continuation of the NtGlobalFlag anti-debug pattern: load [eax+0x68], shr by 8, test bit 0, jnz to evade-branch, then push arg. Not present in binary.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Classic NtGlobalFlag anti-debug continuation. Zero hits on disk means the rule's skip cannot affect any real check in this sample."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 E8 0B 00 00 00 59 FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "push [ebp+8]; call rel32; pop ecx; push [ebp+8] \u2014 generic wrapper/prolog of a function that forwards an argument. Not present in binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Generic argument-forwarding wrapper \u2014 not inherently an evasion check. Zero hits regardless."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC E8 F7 25 00 00 83 F8 01",
+          "hit_count": 0,
+          "semantic_interpretation": "MSVC hotpatch prologue (mov edi,edi; push ebp; mov ebp,esp) followed by call rel32 then cmp eax,1 \u2014 likely a call to a detection-style API with a ==1 equality check (e.g., IsDebuggerPresent() == 1). Not present on disk.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Shape suggests an anti-debug call-and-compare. Zero hits: no real check to bypass. Analyst did note IsDebuggerPresent IAT import but not this specific prologue."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "64 A1 30 00 00 00 8B 40 68 C1 E8 08 A8 01 75 10 FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "Complete PEB NtGlobalFlag anti-debug sequence: read PEB via fs:[0x30], load [PEB+0x68], shr 8, test bit0, jnz \u2014 canonical anti-debug. Not present in binary.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Textbook PEB NtGlobalFlag anti-debug pattern. Pre-processor finds zero hits on disk. Analyst reports only IAT-based IsDebuggerPresent, not this PEB walk."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 3C F1 42 00 50 FF 15 40 F1 42 00 FF 75 08 E8 0B 00 00 00 59",
+          "hit_count": 0,
+          "semantic_interpretation": "Two consecutive indirect IAT calls (call dword ptr [0x42F13C]; push eax; call dword ptr [0x42F140]) followed by a push/call/pop argument-forwarding sequence. IAT addresses 0x42F13C/0x42F140 would fall inside .data (0x14000 size from 0x414000), inconsistent with this PE's IAT layout; also 0 hits.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Even if present, this is a pair of IAT indirect calls \u2014 generic API invocation, not specifically an evasion primitive. Zero hits on disk."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Shellcode loader / stager (unattributed; VS2008-era CRT, 2021 build) with junk-loop timing evasion and IsDebuggerPresent anti-debug",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "timing_check",
+        "evidence": "static/10_reporting_draft.md:80 \u2014 'Anti-Analysis: Timing / API-Noise Loops'; symbolic/07_symbolic_report.md:19 \u2014 385M+ API-call loop iterations exhaust sandbox timing"
+      },
+      {
+        "evasion": "anti_debug",
+        "evidence": "static/05_behavior_hypotheses.md:33 \u2014 'Import IsDebuggerPresent (0x004010f8 / IAT) confirmed'; static/10_reporting_draft.md:185 \u2014 'anti_dbg | Anti-debug | IsDebuggerPresent call'"
+      },
+      {
+        "evasion": "anti_sandbox",
+        "evidence": "symbolic/06_hypothesis_verification.md:114 \u2014 mutex planted as static IOC deception; dead-code gates (DAT_02c320bc==0x16/0xc/0x292) mislead analysts"
+      },
+      {
+        "evasion": "anti_vm",
+        "evidence": "static/10_reporting_draft.md:215 \u2014 open question 'What does FUN_00402a81 do ... anti-VM check?' (only speculatively raised, not confirmed)"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "b59c680d8fc86ce94bbf41b2943b8c8b707a0f51aafbae6d77947e88fb87e90b"
+}

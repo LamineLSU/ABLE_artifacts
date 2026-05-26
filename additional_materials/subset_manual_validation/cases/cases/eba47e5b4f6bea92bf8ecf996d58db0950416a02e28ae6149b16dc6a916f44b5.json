@@ -1,0 +1,106 @@
+{
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v2_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax, eax ; je +0x12 ; push 0x5b \u2014 a generic return-value-of-call test followed by a push of ASCII character 0x5b ('['). Sits inside command-line / argument-switch parsing (FUN_00405c9e area): the preceding block pushes 0x5d (']'), calls a char-scan helper at 0x40667f, tests the result, and on zero falls through to push the matching bracket. This is classic bracketed-argument / switch-character handling in wextract, not an evasion probe.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The hit is inside the command-line switch parser of an IExpress SFX (wextract.pdb). The analyst's report (H4) describes this function (FUN_00405c9e) as the /RegServer/switch handler, and none of the three-layer pipeline reports flagged any anti-debug/anti-VM/anti-sandbox check in the binary. The surrounding ops (push immediate ASCII, pop into edx, call char-scan, test zero) are ordinary argv walking. Skipping the je does not bypass an evasion gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8D 95 F0 FE FF FF 89 9D F0 FE FF FF",
+          "hit_count": 2,
+          "semantic_interpretation": "lea edx, [ebp-0x110] ; mov dword ptr [ebp-0x110], ebx \u2014 initialising a local 0x110-byte stack buffer (zeroing its first dword via ebx=0) and taking its address for a subsequent call to 0x405c17. Appears twice, both inside the argument-walker at ~0x406087 and ~0x406190, each time right before the helper call. This is a stack-local prologue, not a branch and not a probe.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00406087: lea edx, [ebp - 0x110]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The bytes encode a stack-buffer setup sequence (lea + mov) with no branch, no API call, no time/PEB/registry read, and no timing logic. Skipping these instructions would corrupt the argument to the next call \u2014 it is code the malware needs, not a gate. Neither the analyst pipeline nor the disasm supports an evasion interpretation."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 74 FA FF FF 85 C0 0F 84",
+          "hit_count": 1,
+          "semantic_interpretation": "call 0x405c17 ; test eax, eax ; je 0x405e83 \u2014 the canonical 'call helper, test result, jump to common error/exit label on failure' idiom. 0x405e83 is the shared failure tail of FUN_00405c9e (reached from many sites). No timing/PEB/IsDebuggerPresent call, no IAT target; 0x405c17 is an internal string helper.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040619E: call 0x405c17",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The callee is an internal string/parse helper, not an evasion API. The pattern matches the generic 'CALL/TEST/JE error-path' plumbing that shows up dozens of times in the switch parser. Bypassing the JE would just force the parser onto its success path regardless of input \u2014 that perturbs control flow but does not unlock gated/hidden code that resembles an anti-sandbox payload. Analyst reports (H1\u2013H5) flag no evasion in this function."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; je rel32 ; mov eax, [ebp+disp8] \u2014 a generic post-call success check followed by loading a local. Did not match any byte window in this PE.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor reports 0 hits on disk. A rule that never matches cannot bypass anything. Even semantically, the encoded idiom is a generic branch shape, not a specific evasion sensor."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "0F 84 ?? ?? ?? ?? 8D 95 F0 FE FF FF",
+          "hit_count": 2,
+          "semantic_interpretation": "je rel32 ; lea edx, [ebp-0x110] \u2014 same argv-parser prologue as rule 1 pattern1 preceded by the shared je-to-error-tail. Both hits (0x406081 and 0x40618A) are inside FUN_00405c9e's command-line switch loop; the je targets the common failure label 0x405e83. The lea then sets up the 0x110-byte local buffer for the next string call.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00406081: je 0x405e83",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Both hit sites are in the command-line parser. The jump is an error-path branch, not an anti-debug/anti-VM probe: no rdtsc, no IsDebuggerPresent, no PEB deref, no registry/WMI/FindWindow check upstream. Analyst pipeline produced zero evasion findings, consistent with the binary being an IExpress SFX container whose 'checks' are argument validation, not sandbox fingerprinting."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ?? 53 6A 40 53 68 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call dword ptr [imm32] ; push ebx ; push 0x40 ; push ebx ; push imm32 \u2014 an indirect IAT call followed by a 4-argument push sequence whose third arg is 0x40 (a common PAGE_EXECUTE_READWRITE / MB_ICONHAND / FILE_ATTRIBUTE_NORMAL constant). Not present anywhere on disk.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits; the rule cannot bypass a check that does not appear in the image. The shape is also too generic to classify \u2014 0x40 matches many unrelated API constants."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress SFX (wextract.exe derivative, unsigned) \u2014 host container is infrastructure; any malicious behavior resides in the embedded, unanalyzed cabinet payload",
+    "evasions_manual_pipeline_found": [],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "eba47e5b4f6bea92bf8ecf996d58db0950416a02e28ae6149b16dc6a916f44b5"
+}

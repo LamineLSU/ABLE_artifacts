@@ -1,0 +1,463 @@
+{
+  "sha256": "91cdc7aaff5c03de5146f91473320e88a930706ddb306f3e0724989dea612d26",
+  "sample_assessment": {
+    "malware_family": "Custom VM-packed .NET RAT (reflective loader + RSA/Base64 C2)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_sandbox (timing via SuspendThread)",
+        "evidence": "static/05_behavior_hypotheses.md:45 Capa C0055 Suspend Thread timing-based sandbox detection"
+      },
+      {
+        "evasion": "anti_debug (INT3/INT4 traps in native VM stub)",
+        "evidence": "static/10_reporting_draft.md:36 swi(3) at lines 366,701,703; combined/combined_report.md:61"
+      },
+      {
+        "evasion": "process_check (analysis-tool name blacklist)",
+        "evidence": "static/10_reporting_draft.md:98 Capa B0013.001 Analysis Tool Discovery"
+      },
+      {
+        "evasion": "timing (thread suspension timing)",
+        "evidence": "static/10_reporting_draft.md:18 thread suspension timing"
+      },
+      {
+        "evasion": "anti_vm / console-hide sandbox evasion",
+        "evidence": "behavior_hypotheses.md H3: Capa C0033 Console hidden to evade sandbox screenshot"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic CALL rel32 followed by MOV eax,[ebp+imm8] \u2014 standard call+load-local. Not present in this binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern has zero byte-exact hits in the on-disk image; skipping impossible."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "7E 85 C0 0F 84 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "JLE + TEST EAX,EAX + JZ rel32 + MOV ECX,ESI + CALL \u2014 conventional null/zero check and branch, but not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits in PE image."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "PUSH imm8 / POP EDX / MOV ECX,ESI / CALL / TEST EAX,EAX thiscall shape, not found.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v1_iter1.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "7E 8B FC E5 ?? ?? ?? ?? 89 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "JLE / MOV / IN eax,imm8 sequence \u2014 nonsensical x86 unless crossing a boundary. Not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits in binary."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A ?? 5A ?? 8B CE E8 ?? ?? ?? ?? 83 F4",
+          "hit_count": 0,
+          "semantic_interpretation": "Thiscall-ish push/pop/mov/call with XOR ESP,imm8 tail \u2014 uncommon shape, not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? C0",
+          "hit_count": 42,
+          "semantic_interpretation": "Extremely wildcarded (11/13 bytes masked). Every hit lands inside the .NET metadata/CIL stream and decodes as garbage (`add dword ptr [...]` chains, `popfd`, `xlatb`, `fnsave`, `imul`) rather than any real x86 control-flow check. This matches managed-code bytes, not executable anti-analysis code.",
+          "targets_evasion": "unknown",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0046BA4C: add dword ptr [ecx + eax], esp",
+          "analyst_citation": "static/10_reporting_draft.md:18",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits all reside in CIL/managed metadata region (RVA 0x6B000-0x6C000) where capstone x86 decode is meaningless. The bytes are not executable evasion logic; skipping them perturbs nothing observable in native control flow. The analyst's documented evasions (INT3 traps, SuspendThread, process-blacklist) live elsewhere."
+        }
+      ],
+      "rule_verdict": "MOSTLY_FALSE"
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 74 ??",
+          "hit_count": 5,
+          "semantic_interpretation": "CALL rel32 followed by JE rel8 \u2014 the classic 'call-then-branch-on-result' shape. Inspecting the five hits: four fall inside .NET CIL metadata where the decode is spurious (vmread/xlatb/popfd noise); only 0x004908DD decodes as a real `call 0x3c214a52 ; je 0x49089c`, but that target is outside the image (0x3c\u2026) and the surrounding bytes (aaa, mov imm, imul, fnsave) are still CIL data.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 80,
+          "disasm_anchor": "0x004908DD: call 0x3c214a52",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:105",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All five hits are inside the .NET CIL / managed-metadata stream, not native x86 anti-analysis code. Even the one that decodes as a real CALL+JE goes to an out-of-image address (0x3c214a52), consistent with misinterpreting managed bytecode as native. Analyst explicitly warned these are 'misinterpretations, NOT real x86 anti-debug traps'."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 74 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Push imm / pop edx / mov ecx,esi / call / je \u2014 thiscall + result-branch. Not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8D 4D E4 0F 84 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "LEA ECX,[ebp-0x1c] / JZ rel32 / TEST EAX,EAX \u2014 local-arg + zero-branch C++ stub. Not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v1_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "TEST EAX,EAX / JZ rel32 / MOV EAX,[ebp+imm8] \u2014 generic null-result branch.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "Thiscall + test result. Not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "57 53 53 8D 4D 84 E8 ?? ?? ?? ?? 50",
+          "hit_count": 0,
+          "semantic_interpretation": "push edi / push ebx x2 / lea ecx,[ebp-0x7c] / call / push eax \u2014 C++ constructor-style prolog to an outer call. Not present.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "68 A8 5A 45 00 57 53 53 8D 4D 84",
+          "hit_count": 0,
+          "semantic_interpretation": "PUSH imm32 (ptr 0x00455AA8) / push edi / push ebx x2 / lea ecx,[ebp-0x7c] \u2014 reference to a specific RDATA pointer; doesn't exist here.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8D 4D E4 51 50 8D 4D E4 51 50 8D 4D E4",
+          "hit_count": 0,
+          "semantic_interpretation": "Repeated LEA ECX,[ebp-0x1c] / PUSH ECX / PUSH EAX triple \u2014 strange hallucinated shape. Not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "84 C0 74 24 57 53 53 8D 4D 84",
+          "hit_count": 0,
+          "semantic_interpretation": "TEST AL,AL / JE +0x24 / push edi / push ebx x2 / lea \u2014 bool-check branch. Not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "80 3D 86 0A 46 00 00 0F 85 C3 00 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "CMP byte ptr [0x00460A86], 0 / JNE rel32 \u2014 looks like a global-flag check (first-run/initialized sentinel). Not present in this image.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits; hard-coded VA 0x00460A86 is a specific absolute address that doesn't exist here."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "0F 84 26 05 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "JE rel32 with displacement 0x526 \u2014 specific branch instruction, not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "38 1D 97 0A 46 00 75 F0",
+          "hit_count": 0,
+          "semantic_interpretation": "CMP byte ptr [0x00460A97], BL / JNE -0x10 \u2014 loop on a global sentinel byte. Not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v0_iter2.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v0",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "TEST EAX,EAX / JZ rel32 \u2014 archetypal zero-result branch.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "CMP EAX,1 / JE +0x12 / MOV ECX,[ebp-8] \u2014 specific local-var one-branch stub.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "CMP EAX,0x1000 / JB rel32 \u2014 page-size threshold branch. Not present.",
+          "targets_evasion": "memory_check",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v2_iter2.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "TEST EAX,EAX / JZ rel32.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "Same as llama v0 p1.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "CMP EAX,0x1000 / JB \u2014 page-size branch; absent.",
+          "targets_evasion": "memory_check",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "TEST EAX,EAX / JZ rel32 / MOV EAX,[ebp+imm8] \u2014 generic.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "CALL / ADD ESP,imm8 / TEST EAX,EAX / JZ rel32 \u2014 cdecl call + zero-branch. Absent.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A 00 FF 15 ?? ?? ?? ?? 6A 64",
+          "hit_count": 0,
+          "semantic_interpretation": "PUSH 0 / CALL dword ptr [IAT] / PUSH 0x64 \u2014 would be an IAT-backed API call. Note IAT only has 1 entry in this sample (dynamic resolution), so static IAT-style patterns cannot hit.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits; binary uses dynamic/PEB-walk API resolution rather than a classic IAT, so `call dword ptr [IAT]` shapes cannot match."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

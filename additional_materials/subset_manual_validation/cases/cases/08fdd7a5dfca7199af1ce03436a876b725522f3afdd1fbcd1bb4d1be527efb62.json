@@ -1,0 +1,72 @@
+{
+  "rules": [
+    {
+      "iteration": 0,
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "yar_file": "gemma3_12b_v3_iter0.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08 E8 ?? ?? ?? ??",
+          "hit_count": 2,
+          "semantic_interpretation": "MS hotpatch prologue (mov edi,edi; push ebp; mov ebp,esp) followed by push of first arg and relative CALL. This is the standard Windows hotpatchable function prologue used by MSVC-built binaries, not an evasion primitive. At 0x405132 it introduces a thin wrapper that calls sub_405107 (which itself invokes GetProcAddress) \u2014 generic CRT/import-resolver plumbing.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00405132: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches the standard hotpatchable function prologue + first-argument push + near CALL. Skipping these 13 bytes would corrupt a standard function entry, not disable any anti-analysis check. No manual-pipeline finding references these VAs as evasive; the documented evasions (SEH anti-debug, junk-API stalling in FUN_00403ef0, 0x6a6 gate) live in a completely different region."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 FF 15 ?? ?? ?? ??",
+          "hit_count": 7,
+          "semantic_interpretation": "`push dword ptr [ebp+8]; call dword ptr [IAT_slot]` \u2014 a generic idiom for forwarding the first stack argument to a Win32 API indirectly through the import table. Observed import targets at the hit sites are ExitProcess, GetModuleHandleW, InitializeCriticalSectionAndSpinCount, LCMapStringW, and a KERNEL32 slot \u2014 none are evasion-specific APIs (IsDebuggerPresent, NtQueryInformationProcess, GetTickCount, etc.). One hit (0x4050C0) happens to sit inside a Sleep(1000)-poll-GetModuleHandleW-up-to-60s loader loop, but patching three bytes there would merely corrupt the poll, not defeat a sandbox timer.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x00405143: call dword ptr [0x4010c0]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is the extremely common thunk/wrapper shape `push arg; call [IAT]`. Six of the seven hits are on benign CRT/loader wrappers for ExitProcess, GetModuleHandleW, ICS+SpinCount, LCMapStringW, etc. The stalling/evasion behavior the analyst documented lives in FUN_00403ef0 (junk API loops around SetCaretPos/CharLowerBuffW/GetMenuInfo etc.), not at any of these VAs. Skipping does not bypass an evasion check."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "`push ebp; mov ebp, esp; push dword ptr [ebp+8]` \u2014 the textbook x86 cdecl function entry with immediate forwarding of the first parameter. Matches any cdecl wrapper/thunk; at 0x405134 this is the body of a tiny wrapper that forwards arg1 to sub_405107. The second hit at 0x407DDE is a mid-instruction false overlap in data-like bytes.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00405134: push ebp",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The six-byte sequence is a canonical cdecl prologue + first-argument load. It is not tied to any anti-debug/anti-vm/anti-sandbox decision. The analyst's documented evasions (H2 junk-API timing, H4 SEH anti-debug, H5 0x6a6 kill-switch) reside in FUN_00403ef0 / LAB_004122fb, which this pattern does not reach. Skipping these bytes only perturbs standard control flow."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "sha256": "08fdd7a5dfca7199af1ce03436a876b725522f3afdd1fbcd1bb4d1be527efb62",
+    "malware_family": "Custom staged shellcode loader (Markov-string builder; SEH/anti-debug + junk-API stalling harness)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "timing_check (junk-API stalling loops burning >12M iterations in FUN_00403ef0 to out-wait sandbox timeouts)",
+        "evidence": "static/05_behavior_hypotheses.md:H2 \u2014 'Six delay loops in FUN_00403ef0 collectively exceed 12 million iterations ... Typical sandbox timeouts (30-120 seconds) would be exceeded before the payload executes.'"
+      },
+      {
+        "evasion": "anti_debug (manual SEH handler registration via direct fs:[0]/ExceptionList write + IsDebuggerPresent import + YARA SEH_Init/SEH_Save/anti_dbg matches)",
+        "evidence": "static/05_behavior_hypotheses.md:H4 / static/10_reporting_draft.md:15 \u2014 'SEH-based anti-debug: custom exception handler LAB_004122fb registered via manual ExceptionList chain manipulation.'"
+      },
+      {
+        "evasion": "anti_sandbox / kill-switch gate on DAT_005724ec != 0x6a6 (dead-code branches feeding IAT inflation + conditional RaiseException)",
+        "evidence": "static/05_behavior_hypotheses.md:H3/H5 and symbolic/06_hypothesis_verification.md:72-83 \u2014 'Conditional Exit as Anti-Sandbox Gate ... 0x6a6 check is dead code.'"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "08fdd7a5dfca7199af1ce03436a876b725522f3afdd1fbcd1bb4d1be527efb62"
+}

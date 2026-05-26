@@ -1,0 +1,250 @@
+{
+  "sha256": "2e068ee538457d5e612fdb79a73d3be42740e567eb7a112a02119d5488cc7a74",
+  "sample_assessment": {
+    "malware_family": "IExpress/wextract SFX dropper (legitimate Microsoft binary)",
+    "evasions_manual_pipeline_found": [],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v1_iter1.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B 4D ?? ?? ?? ??",
+          "hit_count": 55,
+          "semantic_interpretation": "Generic `mov ecx, [ebp+X]` stack-variable loads scattered throughout the binary; matches any MSVC function prologue/epilogue with a short displacement load.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401776: mov ecx, dword ptr [ebp + 8]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches mov ecx, [ebp+disp] \u2014 a ubiquitous frame-variable load. Hits include function epilogue security cookie load (0x00401890) and plain parameter loads. No evasion semantics."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Plain near CALL rel32. Matches virtually every direct function call in the binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x004016A1: call 0x401781",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "E8 rel32 is the generic CALL opcode. 64 hits across CRT helpers, string routines, security-cookie teardown (0x0040189A), etc. No evasion-specific semantics."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 6,
+          "semantic_interpretation": "Idiom `push imm8; pop edx; mov ecx, esi; call rel32` \u2014 passes a character constant (0x2e '.', 0x5b '[', 0x5d ']') and `this`=esi to a string-search helper (strchr/wcschr-like). Used for path/token parsing in wextract command-line handling.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 6 hits feed a strchr-style call looking for '.', '[' or ']' in a path/arg string \u2014 this is IExpress command-line tokenization, not an evasion check."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; je rel32 ; mov eax,[ebp+disp] \u2014 no match on disk.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits in the binary."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call ; add esp,x ; test eax,eax ; je rel32 \u2014 no match.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "Same strchr-like idiom, now including the subsequent test eax,eax. Command-line char-search in IExpress parser.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Path-token search helper for IExpress /switch parsing; not an evasion."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v1_iter2.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`test eax,eax ; je rel8` plus 4 extra masked bytes \u2014 extremely common post-API-call return-value check (e.g. after AllocateAndInitializeSid, GetTokenInformation, GetProcAddress).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00401835: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Generic success/failure branch after Win32 calls. Skipping just forces the success path of routine API returns; not an evasion gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ??",
+          "hit_count": 33,
+          "semantic_interpretation": "`mov ecx, esi ; call rel32` \u2014 MSVC thiscall invocation with esi as `this` pointer. Pervasive in C++-wrapped code.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 94,
+          "disasm_anchor": "0x00401BCA: mov ecx, esi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Standard thiscall setup; no evasion semantics."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D ?? ?? ?? ?? 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "`cmp eax, imm32 ; jb rel32` \u2014 no match.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v3_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "`test eax,eax ; je rel32` \u2014 generic 6-byte NZ-check. Hits include post-OpenProcessToken and post-GetFileVersionInfoSizeA checks, which are ordinary error handling, not evasion.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Classic success/failure branch after API calls (OpenProcessToken, GetFileVersionInfoSize, GlobalAlloc, etc.). These are used by wextract for its token-based admin detection (benign IExpress feature) and version-info reading, not for anti-analysis."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 15,
+          "semantic_interpretation": "`mov ecx, esi ; call rel32 ; test eax,eax` \u2014 thiscall + result-check idiom.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x00401BCA: mov ecx, esi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "MSVC thiscall followed by return-value test. Hits land inside string/path parsing helpers (strchr, path comparison), not in evasion checks."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "5A 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 6,
+          "semantic_interpretation": "`pop edx ; mov ecx, esi ; call rel32` \u2014 tail of the push-imm8/pop-edx character-search idiom used for path parsing.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401D75: pop edx",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same strchr-like sequence as deepseek pattern2; IExpress command-line tokenization."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "53 FF 15 ?? ?? ?? ?? 85 C0",
+          "hit_count": 4,
+          "semantic_interpretation": "`push ebx ; call dword ptr [imm32] ; test eax,eax` \u2014 IAT-indirect Win32 call followed by success check. Hits target CreateDirectoryA and GetTempFileNameA \u2014 legitimate IExpress temp-dir setup.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040335B: push ebx",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The IAT calls resolved here are CreateDirectoryA (0x40a0b4) and GetTempFileNameA (0x40a13c); these implement the IExpress extraction temp directory, not any anti-analysis gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Generic `test eax,eax ; je rel32` success-check idiom, same as llama3.1 v3 pattern0.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Post-API error branches, no evasion semantics."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8/pop edx/thiscall/test \u2014 the same IExpress path-character-search idiom.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Used for parsing '.', '[' ']' in path/command-line strings during wextract argument handling."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

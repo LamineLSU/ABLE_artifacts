@@ -1,0 +1,130 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "3B 44 24 ?? 72 ?? 77 ??",
+          "hit_count": 1,
+          "semantic_interpretation": "64-bit integer magnitude compare on stack (high dword cmp + jb/ja, then low dword cmp) immediately after an API call via [0x6136e4]. Classic compiler-emitted qword comparison (e.g., file-size or offset check), not an evasion gate. The following ret/push ebp indicates it is at a function epilogue boundary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 80,
+          "disasm_anchor": "0x0040CF6A: cmp eax, dword ptr [esp + 0x14]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The cmp/jb/ja sequence is the lower/upper-half of a signed 64-bit compare following a Win32 API call; it is generic compiler plumbing, not a sandbox/debug check. No analyst artifact ties 0x40CF6A to an evasion finding."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "74 03 FF 15 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "jz +3 followed by call [imm32] (opaque-predicate + IAT call shape), but the mask hits 0 times on disk.",
+          "targets_evasion": "opaque_predicate",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe reports 0 byte-exact hits; skip action cannot bypass anything that does not exist."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "53 57 57 57 FF 15 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "push ebx; push edi x3; call [0x613724]. A 4-argument indirect call through the dynamically-resolved function-pointer table in .data. Given H3 (PEB-walked resolution) it is a Win32 API call, but the argument shape (ebx + three identical edi) does not itself encode an evasion check.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 65,
+          "disasm_anchor": "0x0040D088: call dword ptr [0x613724]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is a plain indirect API invocation through the resolved-import table; skipping the call or the prologue just drops an API call and does not circumvent an evasion predicate. No mention of 0x40D084 in analyst reports."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 74 03",
+          "hit_count": 8,
+          "semantic_interpretation": "At every hit the sequence decodes to a pseudo-CALL (actually junk bytes borrowed from a preceding immediate) followed by the canonical opaque-predicate pair `74 03 75 01 B8 ..` = je +3 / jne +1 that both land one byte into a bogus `mov eax, imm32`. The 5-byte mov hides a real instruction stream starting at the +1 offset, so the je/jne always succeeds and disassemblers desync. This is a jump-into-instruction / opaque-predicate anti-disassembly construct, repeated >8 times in sub_40CF89 and sub_40C7xx.",
+          "targets_evasion": "opaque_predicate",
+          "verdict": "REAL_BYPASS",
+          "confidence": 85,
+          "disasm_anchor": "0x0040CF92: je 0x40cf97",
+          "analyst_citation": "static/10_reporting_draft.md:263",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Both branches of the `74 03 / 75 01` pair target the same address that lies inside the next 5-byte `B8 imm32` envelope, producing the well-known opaque-predicate anti-disassembly pattern. Eight hits clustered around 0x40C870-0x40CFE0 confirm it is used systematically. The analyst's 10_reporting_draft notes YARA anti-debug rules 'returned no matches' and speculated checks may live in encrypted code - the opaque-predicate obfuscation was not enumerated. Skipping the je/jne lets the real code below the bogus mov execute linearly."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 75 01",
+          "hit_count": 0,
+          "semantic_interpretation": "Mirror of the opaque-predicate shape (call + jnz +1) but with 0 on-disk hits.",
+          "targets_evasion": "opaque_predicate",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe returned 0 hits; rule skip has nothing to act on."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 A9 01 00 00 50 74 03",
+          "hit_count": 0,
+          "semantic_interpretation": "Fully-literal call with 0x1A9 displacement + push eax + je +3. No hits.",
+          "targets_evasion": "opaque_predicate",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact matches on disk; cannot bypass anything."
+        }
+      ],
+      "rule_verdict": "MIXED"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Raccoon Stealer v2 / RecordBreaker",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_vm (CPUID + VMwareVMware string compare)",
+        "evidence": "symbolic/07_symbolic_report.md:26-30"
+      },
+      {
+        "evasion": "anti_sandbox (HAL9TH computer-name, JohnDoe user-name)",
+        "evidence": "symbolic/07_symbolic_report.md:28-29"
+      },
+      {
+        "evasion": "dynamic API resolution via PEB walking (import evasion)",
+        "evidence": "hypotheses H3 (0x0040dd84 PEB ldr_data)"
+      },
+      {
+        "evasion": "RC4+Base64 string encryption hiding anti-analysis strings",
+        "evidence": "hypotheses H2"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": [
+      {
+        "evasion": "opaque_predicate / jump-into-instruction anti-disassembly (74 03 75 01 B8 imm32)",
+        "which_rule": "qwen3_latest_v2_iter2.yar",
+        "which_pattern": "pattern0",
+        "evidence": "0x0040CF92 je 0x40cf97 immediately followed by 75 01 B8 E8 73 49 FF (8 sites in .text); analyst's 10_reporting_draft.md:263 admits anti-debug YARA returned no matches and 'checks may exist in encrypted code path' - opaque predicates were not identified"
+      }
+    ]
+  },
+  "sha256": "77d6f1914af6caf909fa2a246fcec05f500f79dd56e5d0d466d55924695c702d"
+}

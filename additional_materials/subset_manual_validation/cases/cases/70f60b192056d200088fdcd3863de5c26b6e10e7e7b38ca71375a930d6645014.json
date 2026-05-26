@@ -1,0 +1,123 @@
+{
+  "sha256": "70f60b192056d200088fdcd3863de5c26b6e10e7e7b38ca71375a930d6645014",
+  "sample_assessment": {
+    "malware_family": "unknown dropper/installer with TEA cipher and named-pipe IPC (commodity builder toolchain)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent)",
+        "evidence": "static/10_reporting_draft.md:121 - IsDebuggerPresent check, import 0x00401134, called at 0x403e6d / 0x4040a2"
+      },
+      {
+        "evasion": "timing_check (GetTickCount gate)",
+        "evidence": "static/10_reporting_draft.md:122 - GetTickCount timing gate at 0x4040a2, Capa MBC B0001.032"
+      },
+      {
+        "evasion": "opaque_predicate",
+        "evidence": "symbolic/06_hypothesis_verification.md:48 - if (g_596080 == <small_value>) branches permanently false, g_596080 = 108474 at runtime"
+      },
+      {
+        "evasion": "SEH manipulation / runtime API resolution",
+        "evidence": "static/10_reporting_draft.md:15 - SEH manipulation and LoadLibraryA/W + GetProcAddress runtime resolution"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 F7 25 00 00 83 F8 01 74 20",
+          "hit_count": 0,
+          "semantic_interpretation": "CALL rel32 ; CMP EAX,1 ; JE rel8 - resembles IsDebuggerPresent / anti-VM check pattern but the exact byte sequence (call offset 0x25F7) is not present in this image.",
+          "targets_evasion": "anti_vm",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits on disk; pattern does not exist in the sample."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 40 F1 42 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect CALL through absolute pointer 0x0042F140 - would be an IAT/function-pointer call but no such IAT slot exists; this binary's IAT lives around 0x00401xxx.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits; target address 0x0042F140 is outside this binary's IAT range (0x401000-0x401200)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 A0 F1 42 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect CALL through absolute pointer 0x0042F1A0 - identical structural class to pattern1; target address does not exist in this binary.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits; address does not correspond to any IAT slot in this sample."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 F7 25 00 00 83 F8 01 74 20",
+          "hit_count": 0,
+          "semantic_interpretation": "CALL rel32 then CMP EAX,1 / JE - classic anti-debug (IsDebuggerPresent) or anti-VM style check, but the specific call displacement 0x25F7 is not present in this binary.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk; pattern not present despite the binary having documented anti-debug at 0x403e6d/0x4040a2."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Wildcarded indirect CALL via memory operand - matches every IAT dispatch in the binary (LoadLibraryW, GetVolumeInformationW, ReadConsoleOutputCharacterW, CopyFileExW, OpenMutexW, EnumDateFormatsA, WriteConsoleInputW, FindNextFileW, etc.). Universal IAT call opcode, does not target any specific evasion.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x00403B58: call dword ptr [0x401020]   [IAT: KERNEL32.dll!OpenMutexW]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:76",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is entirely wildcarded after the FF 15 opcode and matches any call [imm32]. 64 hits across the image covering unrelated API calls; skipping all of them would break general control flow rather than bypass a specific anti-VM/anti-sandbox check. The antivm_generic_system / antivm_checks_available_memory signatures ABLE cites are not implemented by these instructions."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "C1 E8 08 A8 01 75 10",
+          "hit_count": 0,
+          "semantic_interpretation": "SHR EAX,8 ; TEST AL,1 ; JNE rel8 - bit-extraction / flag test commonly seen in BeingDebugged/NtGlobalFlag PEB checks, but the exact sequence does not exist in this binary.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits; not present on disk."
+        }
+      ],
+      "rule_verdict": "MOSTLY_FALSE"
+    }
+  ]
+}

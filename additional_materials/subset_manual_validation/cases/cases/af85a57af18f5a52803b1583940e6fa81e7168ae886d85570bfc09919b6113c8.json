@@ -1,0 +1,106 @@
+{
+  "rules": [
+    {
+      "iteration": 0,
+      "model": "llama3.1_8b",
+      "prompt_version": "v2",
+      "yar_file": "llama3.1_8b_v2_iter0.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / je far / mov eax,[ebp+x] \u2014 no occurrences of this exact sequence in binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern had zero byte-exact hits; cannot bypass what does not exist."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8 / pop edx / mov ecx,esi / call substring-search / test eax,eax. Sites load edx with ASCII characters 0x2E ('.'), 0x5B ('['), 0x5D (']') and call a string-scan helper. This is command-line / path token parsing, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits cluster in FUN_00405c9e/FUN_00403ba2 cmdline/INF-config parsing (search for '.', '[', ']' delimiters) followed by CompareStringA \u2014 consistent with the documented IExpress cmdline parser, not any anti-analysis check."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "68 ?? ?? ?? ?? E9 ?? ?? ?? ??",
+          "hit_count": 9,
+          "semantic_interpretation": "push imm32 / jmp rel32 \u2014 every hit falls inside the .rsrc section (cabinet payload bytes), so the disassembly is just capstone mis-decoding compressed resource data, not real code.",
+          "targets_evasion": "unknown",
+          "verdict": "UNCONFIRMED",
+          "confidence": 80,
+          "disasm_anchor": "0x00436F8A: push 0x44751fbb",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 9 hits live inside .rsrc (0x436F8A, 0x441862, 0x44358B, 0x443AA8, 0x4710B \u2026). These are cabinet/INF payload bytes, not executable code. Skipping them would not bypass any evasion in the WExtract engine."
+        }
+      ]
+    },
+    {
+      "iteration": 1,
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax / je rel32 \u2014 standard MSVC return-value-is-NULL error-path pattern. First hit (0x4018F8) follows OpenProcessToken; others follow GetFileVersionInfoSizeA, GlobalAlloc, GlobalLock, internal helpers. All are benign success/failure checks on Win32 return values.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "36 sites are generic NULL-check-after-API plumbing in the WExtract SFX engine (privilege elevation, version-info reading, resource allocation). Skipping them perturbs control flow but does not bypass any anti-debug / anti-VM check \u2014 none of these APIs are used evasively by wextract."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic CALL rel32 \u2014 the most frequent x86 opcode. First 'hit' is at file_off 0x101 inside the PE header (not code), rest are ordinary intra-module calls in .text.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004016A1: call 0x401781",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "A 5-byte CALL rel32 mask matches every direct call in the binary. This is pure control-flow perturbation, not targeted evasion bypass."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic indirect CALL via IAT slot. Anchors include _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid \u2014 all normal imports used by the IExpress WExtract installer.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Matches every IAT call in the program (LoadLibrary, GetProcAddress, AllocateAndInitializeSid, _vsnprintf, etc.). These are legitimate API invocations, not evasion checks. No analyst finding links any of these sites to anti-analysis."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress WExtract SFX (Microsoft self-extractor; cabinet payload unanalyzed)",
+    "evasions_manual_pipeline_found": [],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "af85a57af18f5a52803b1583940e6fa81e7168ae886d85570bfc09919b6113c8"
+}

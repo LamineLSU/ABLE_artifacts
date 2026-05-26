@@ -1,0 +1,75 @@
+{
+  "sha256": "c0ae5ad78fe90fa72242ac2596b1a59c5d0284124351812ffaff05b49bcd388b",
+  "sample_assessment": {
+    "malware_family": "multi-layer loader (vbc.exe RunPE injector, likely AgentTesla/Snake/RedLine dropper)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent + SEH-based anti-dbg)",
+        "evidence": "static/05_behavior_hypotheses.md:25-27; static/10_reporting_draft.md:136"
+      },
+      {
+        "evasion": "anti_sandbox (Sleep(0) probe + 0x2abaf counting loop)",
+        "evidence": "static/10_reporting_draft.md:41; combined/combined_report.md:61"
+      },
+      {
+        "evasion": "anti_vm (FPU NaN/denormal sentinel checks against _DAT_00411660)",
+        "evidence": "symbolic/06_hypothesis_verification.md:42; static/05_behavior_hypotheses.md (H2)"
+      },
+      {
+        "evasion": "stack-string obfuscation / dynamic API resolution",
+        "evidence": "static/10_reporting_draft.md T3 section"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v3_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 75 08 E8 C8 ?? ?? ?? 59",
+          "hit_count": 1,
+          "semantic_interpretation": "Thunk wrapper at 0x0040900E: push dword ptr [ebp+8]; call 0x408fde; pop ecx \u2014 forwards the first argument to a helper. The surrounding function is an ExitProcess wrapper (immediately after the hit the IAT-call to ExitProcess is made at 0x0040901A). No evasion check; pure argument marshaling into a helper.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040900E: push dword ptr [ebp + 8]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Skipping this push/call/pop does not bypass any documented evasion (FPU/Sleep/counting-loop at FUN_00402f00, IsDebuggerPresent, or stack-string decryption). It only perturbs the internal implementation of an exit wrapper."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 FF 15 ?? ?? ?? ??",
+          "hit_count": 7,
+          "semantic_interpretation": "Generic 'push dword ptr [ebp+8]; call dword ptr [IAT]' \u2014 a 1-arg IAT call sequence. Observed targets include Sleep, GetModuleHandleW, ExitProcess, InitializeCriticalSectionAndSpinCount, GetStringTypeW \u2014 all CRT/Win32 housekeeping, none of which are the FPU/count-loop/IsDebuggerPresent anti-analysis gates identified by the analyst.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00408F97: push dword ptr [ebp + 8]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern matches a generic IAT-call idiom (forward a user arg into an imported function). No hit lands on an evasion predicate such as the FPU sentinel compare at FUN_00402f00, the Sleep(0) probe, or an IsDebuggerPresent call. Skipping the instruction only breaks argument passing into CRT/Win32 APIs."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B FF 55 8B EC",
+          "hit_count": 64,
+          "semantic_interpretation": "Classic MSVC hotpatch-enabled function prologue: mov edi, edi; push ebp; mov ebp, esp. All 64 hits sit at function entry points (e.g. 0x00405684, 0x004056AC, 0x004056D3, 0x004056FB\u2026). No evasion semantics whatsoever \u2014 it is compiler-emitted prologue plumbing.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x00405684: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is the canonical MSVC /hotpatch prologue. Skipping it in ABLE would just break the frame setup of 64 unrelated functions; it does not bypass any of the analyst-documented evasion checks (FPU anti-VM, Sleep(0), 0x2abaf counting loop, IsDebuggerPresent, stack-string decryption)."
+        }
+      ]
+    }
+  ]
+}

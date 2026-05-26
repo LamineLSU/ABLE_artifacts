@@ -1,0 +1,179 @@
+{
+  "sha256": "73ff1293ad80816df1c0c838e593162b0b7561e0939331ce6a86f56dbd50ed7e",
+  "sample_assessment": {
+    "malware_family": "IExpress SFX (wextract harness)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (assessed: INT 3 is MSVC security assertion, not deliberate anti-debug)",
+        "evidence": "static/05_behavior_hypotheses.md:101"
+      },
+      {
+        "evasion": "timing checks considered (GetTickCount/QueryPerformanceCounter not used by harness)",
+        "evidence": "symbolic/06_hypothesis_verification.md:194"
+      },
+      {
+        "evasion": "anti_vm via cpuid considered (not present in harness)",
+        "evidence": "symbolic/06_hypothesis_verification.md:195"
+      },
+      {
+        "evasion": "process enumeration considered (no CreateToolhelp32Snapshot in harness)",
+        "evidence": "symbolic/06_hypothesis_verification.md:199"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "74 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic short conditional jump (JE/JZ) followed by 4 wildcard bytes \u2014 matches both code (any JE rel8 + next 4 bytes) and data (zero-fill, padding, resource bytes). The first hits are inside .rsrc / DOS stub, not even in code.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00000000: imul esi, dword ptr [ebx + 0x20], 0x676f7270",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is too generic; matches data sections and DOS stub. No evidence of evasion at any documented hit. Skipping such broad branches only perturbs control flow."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32 / cleanup / test eax,eax / je rel32 \u2014 would represent a check-and-branch on call return value, but this exact byte sequence is absent.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits \u2014 pattern not present in binary."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8 / pop edx / mov ecx, esi / call rel32 / test eax, eax. This is the CLI parser (FUN_00405c9e) calling a string-search helper with a single character (e.g. '.', '[', ']') in EDX and the argv pointer in ECX. The result feeds CompareStringA('RegServer', ...) and other CLI switch dispatching \u2014 pure command-line argument parsing, not anti-analysis.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "static/05_behavior_hypotheses.md:144",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 4 in-code hits are inside the IExpress CLI parser, scanning for switch characters and dispatching to CompareStringA('RegServer'). This is benign CLI parsing, not an evasion check; skipping it changes argv handling only."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v3_iter2.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`test eax, eax ; je rel8` \u2014 the canonical 'test return value, branch if zero' idiom. Hits include benign return-value checks after _vsnprintf, GetProcAddress, AllocateAndInitializeSid, GetTokenInformation, FreeSid, etc. None of these sites perform anti-debug/anti-VM/timing logic.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00401835: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Generic Win32 return-value branch idiom. Hits land on standard CRT/Win32 calls (GetProcAddress/AllocateAndInitializeSid/GetTokenInformation), all of which are part of normal IExpress runtime, not stealth_timeout."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax, 1 / je +0x12 / mov ecx,[ebp-8] \u2014 would be a status-code branch, but absent.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax, 0x1000 / jb rel32 \u2014 could be a size/threshold check, but not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "A1 ?? ?? ?? ?? 85 C0 74 07",
+          "hit_count": 2,
+          "semantic_interpretation": "mov eax, [global] ; test eax, eax ; je +7 \u2014 both hits read DWORD at 0x408588, test, and conditionally CloseHandle the value. Classic 'if (handle != NULL) CloseHandle(handle)' cleanup idiom in shutdown/cleanup paths (one in process exit at 0x4061F1, one in another shutdown path).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x00402C8E: mov eax, dword ptr [0x408588]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Both call sites guard a CloseHandle invocation on a globally stored handle. Benign cleanup, not stealth_timeout/anti-analysis. Skipping the je would just trigger CloseHandle(0)."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "53 E8 ?? ?? ?? ??",
+          "hit_count": 16,
+          "semantic_interpretation": "`push ebx ; call rel32` \u2014 universal calling-convention preamble where ebx (often zero from xor) is the last argument. Hits are benign call-site setup (e.g., to FUN_004044b9 dialog/message helper). Two hits are inside .rsrc data, not code.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004043BF: push ebx",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is a generic call-site idiom; some matches are inside .rsrc cabinet data and disassemble to garbage. No evasion semantics."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 74 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Same generic `test eax, eax ; je rel8` idiom as llama3.1_8b pattern0. Hits land on normal Win32 return-value checks (GetProcAddress, AllocateAndInitializeSid, GetTokenInformation, FreeSid).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00401835: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Identical to the llama3.1_8b broad-branch pattern; hits are routine Win32 success checks, no stealth_timeout logic."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [],
+      "rule_verdict": "UNCONFIRMED"
+    }
+  ]
+}

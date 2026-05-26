@@ -1,0 +1,503 @@
+{
+  "sha256": "c56a221640c5c2bdc86b73762659626cee2ecbbbdf2a48489966aedc7c3f4e38",
+  "sample_assessment": {
+    "malware_family": "Trojanized .NET naval war game (KNKm.exe / War.*) with RSA, reflective loading, Parallels VM detection",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_vm (Parallels hypervisor string, capa T1497.001 / MBC B0009)",
+        "evidence": "static/10_reporting_draft.md:66 - Parallels VM detection"
+      },
+      {
+        "evasion": "anti_sandbox (CPU count / ProcessorAffinity checks in DistributedThread)",
+        "evidence": "static/05_behavior_hypotheses.md:44 - DistributedThread ProcessorAffinity backing field"
+      },
+      {
+        "evasion": "process_check (analysis-tool process detection, capa B0013.001)",
+        "evidence": "static/10_reporting_draft.md - Analysis Tool Discovery: Process detection"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter1.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; jz near ; mov eax,[ebp-4] \u2014 canonical x86 null/zero guard with local reload.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits. Binary is a .NET CIL image with only _CorExeMain native import; this native x86 idiom is not present."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1 ; je +0x12 ; mov ecx,[ebp-8] \u2014 generic constant flag compare.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits in the on-disk image."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "?? ?? ?? ?? 8B ?? ?? ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "10 of 11 bytes wildcarded with only byte 5 fixed as 0x8B \u2014 matches any location whose 5th byte is 0x8B. Hit offsets (0x403417, 0x403649, 0x4040E3, 0x4059F6, 0x406C70) land inside CIL metadata/#Strings/#US streams; capstone's 'push ss / pop ss / sub eax,[eax]' disassembly is metadata, not code.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040341F: add ch, byte ptr [ebx]",
+          "analyst_citation": "static/10_reporting_draft.md:12",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is almost entirely wildcards and hits 64 locations, all inside CIL metadata/string heaps rather than executable code. It does not target any evasion check; skipping these offsets perturbs nothing because they are not instructions. In a .NET image the actual anti-VM/anti-sandbox logic (Parallels string, ProcessorAffinity, CPU count) resides in managed IL, which a native-byte rule cannot reach."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v2_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "56 8B 45 08 8B 55 14 5E 5D",
+          "hit_count": 0,
+          "semantic_interpretation": "push esi ; mov eax,[ebp+8] ; mov edx,[ebp+0x14] ; pop esi ; pop ebp \u2014 native cdecl arg-load + epilogue.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits; binary is pure CIL with no native function prologues/epilogues."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "56 83 C4 14 52 8B 16 50 51 FF D2 5E 5D",
+          "hit_count": 0,
+          "semantic_interpretation": "Stack cleanup + arg push + indirect call edx \u2014 vtable/callback invoke typical of a terminate-process dispatcher.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "56 8B 55 0C 50 8B 4D 08 52 FF D0 5E 5D",
+          "hit_count": 0,
+          "semantic_interpretation": "Two-arg indirect call eax + epilogue \u2014 thunk dispatch shape.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B 45 ?? 08 83 C4 ?? ?? ?? ?? E8 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "mov eax,[ebp+x] ; or r/m,r ; add esp,imm ; call rel32 \u2014 generic native call prelude.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "push imm8 ; pop edx ; mov ecx,esi ; call rel32 ; test eax,eax \u2014 __fastcall with small arg + retval check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "74 ?? 8A 00 83 C4 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "je short ; mov al,[eax] ; add esp,imm \u2014 generic short-branch + byte load.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v0_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B EC 83 E4 F0 51 52 53",
+          "hit_count": 0,
+          "semantic_interpretation": "mov ebp,esp ; and esp,-16 ; push ecx/edx/ebx \u2014 16-byte aligned MSVC-style prologue.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits; not a native-compiled binary."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,0x1000 ; jb near \u2014 size/threshold branch (allocation or integrity-size check).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "0F 31 C4 8B 44 24 10",
+          "hit_count": 0,
+          "semantic_interpretation": "rdtsc (0F 31) then stack-frame access \u2014 would be a timing-check idiom if present.",
+          "targets_evasion": "timing_check",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 85,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits. A managed app cannot issue the RDTSC opcode directly; any timing check would come through System.Diagnostics.Stopwatch, not the 0F 31 byte pattern."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v1_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B 45 FC 83 F8 01 74 12",
+          "hit_count": 0,
+          "semantic_interpretation": "mov eax,[ebp-4] ; cmp eax,1 ; je +0x12 \u2014 local flag comparison.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,0x1000 ; jb near \u2014 threshold test.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; jz near \u2014 generic null/zero guard.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v2_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; jz near ; mov eax,[ebp-4] \u2014 null guard.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1 ; je +0x12 ; mov ecx,[ebp-8] \u2014 state flag test.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,0x1000 ; jb near \u2014 size threshold.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v3_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; jz near ; mov eax,[ebp-4] \u2014 null/zero guard.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1 ; je +0x12 ; mov ecx,[ebp-8] \u2014 constant compare.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,0x1000 ; jb near \u2014 size threshold.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "83 C4 14 52 FF D0",
+          "hit_count": 0,
+          "semantic_interpretation": "add esp,0x14 ; push edx ; call eax \u2014 cdecl cleanup + indirect call.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B 16 50 51 FF D2",
+          "hit_count": 0,
+          "semantic_interpretation": "mov edx,[esi] ; push eax ; push ecx ; call edx \u2014 COM/vtable-style call.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8D B0 ?? ?? ?? ?? 56 50 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "lea esi,[eax+imm32] ; push esi ; push eax ; call rel32 \u2014 pointer-compute + call.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "52 FF D0 5E 5D C3",
+          "hit_count": 0,
+          "semantic_interpretation": "push edx ; call eax ; pop esi ; pop ebp ; ret \u2014 native epilogue + final indirect call.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 8B 55 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32 ; mov edx,[ebp+x] \u2014 generic call + local reload.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "51 52 FF D2 8B 16 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "push ecx ; push edx ; call edx ; mov edx,[esi] \u2014 indirect dispatch.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 8B 55 14",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32 ; mov edx,[ebp+0x14] \u2014 generic post-call arg reload.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B 16 50 51 FF D0",
+          "hit_count": 0,
+          "semantic_interpretation": "mov edx,[esi] ; push eax ; push ecx ; call eax \u2014 indirect call.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "83 C4 14 52 FF D0",
+          "hit_count": 0,
+          "semantic_interpretation": "add esp,0x14 ; push edx ; call eax \u2014 cdecl cleanup + indirect call.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

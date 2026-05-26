@@ -1,0 +1,271 @@
+{
+  "sha256": "9c4fd015ee98e884ff12316a00717659c63d0c7aa168870ba99dbf0706903d27",
+  "sample_assessment": {
+    "malware_family": "unknown shellcode dropper with keylogger/system-profiling capabilities (VS2008 PE32, 2022-08-20)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug: IsDebuggerPresent imported (IAT 0x004010d8), capa confirms",
+        "evidence": "static/05_behavior_hypotheses.md:37"
+      },
+      {
+        "evasion": "anti_debug: DAT_005641b4 == 0x6a6 branch gate in FUN_00404760",
+        "evidence": "static/05_behavior_hypotheses.md:129"
+      },
+      {
+        "evasion": "timing: 58,279-iteration SetCaretPos/GetACP loop at 0x4048B0-0x4048C9 (T1497.003)",
+        "evidence": "symbolic/06_hypothesis_verification.md:54"
+      },
+      {
+        "evasion": "anti_vm: T1497.001 import-level reference (no executed VM check confirmed)",
+        "evidence": "symbolic/07_symbolic_report.md:118"
+      },
+      {
+        "evasion": "SEH-based anti-analysis (YARA SEH_Save/SEH_Init/anti_dbg)",
+        "evidence": "static/05_behavior_hypotheses.md:37"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "llama3.1_8b_v1_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 C8 FF FF FF 59 5A 8B CE",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32 ; pop ecx ; pop edx ; mov ecx, esi \u2014 no on-disk match.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits; pattern is absent from the image."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 AC B0 41 00 FF ?? ?? ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call through 0x0041B0AC (outside real IAT range 0x401000-0x401148) followed by another FF-prefixed instruction.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pointer 0x0041B0AC is not a valid IAT entry in this PE; zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "59 5A 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "pop ecx ; pop edx ; mov ecx, esi ; call rel32 \u2014 cdecl cleanup before thiscall.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits on disk."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v2_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08 E8 C8 FF FF FF 59",
+          "hit_count": 1,
+          "semantic_interpretation": "MSVC hotpatch stub + standard function prologue ('mov edi,edi ; push ebp ; mov ebp,esp'), then push arg and call a helper. The surrounding function ultimately invokes ExitProcess via IAT 0x401114. Pure CRT exit wrapper \u2014 not an evasion gate.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040A1F1: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hotpatchable prologue of a thunk that calls a CRT helper then ExitProcess; skipping the prologue only breaks normal flow, it does not bypass any documented evasion check (no IsDebuggerPresent, no timing read, no PEB access here)."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "push imm8 ; pop edx ; mov ecx,esi ; call ; test eax,eax \u2014 constant-into-edx argument marshalling before a thiscall and zero test.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero on-disk matches."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "Direct call ; stack cleanup (add esp, imm8) ; test eax,eax ; jz rel32 \u2014 generic cdecl-call-then-branch-on-zero idiom. Context at 0x00410D8E shows seven stack args being pushed for a helper and branching back into a loop.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x00410D8E: call 0x40c441",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Classic compiler-emitted 'returned zero \u2192 branch' pattern. Not tied to the DAT_005641b4 == 0x6a6 gate (FUN_00404760) or the 58,279-iter timing loop the analyst documented. Skipping would just force one branch of a generic helper."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v3_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 C8 FF FF FF 59 FF 75 08",
+          "hit_count": 1,
+          "semantic_interpretation": "call near (-0x38) ; pop ecx ; push [ebp+8] \u2014 inside the same ExitProcess thunk at 0x0040A1F9. The subsequent instruction at 0x0040A202 is 'call [0x401114]' (ExitProcess).",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040A1F9: call 0x40a1c6",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "CRT exit wrapper: calls an internal helper (atexit flush) then falls through to ExitProcess. No debugger/VM/timing/PEB check here. Skipping the call just skips cleanup."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 AC B0 41 00 8B EC E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call through 0x0041B0AC followed by 'mov ebp,esp ; call'.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0x0041B0AC is outside this PE's IAT (0x401000-0x401148); zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "59 8B EC E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "pop ecx ; mov ebp,esp ; call rel32 \u2014 malformed prologue fragment.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 59",
+          "hit_count": 64,
+          "semantic_interpretation": "'call rel32 ; pop ecx' \u2014 standard cdecl one-arg call epilogue emitted by MSVC everywhere. First five hits (0x405B18, 0x405B23, 0x405C92, 0x405D1E\u2026) are string/helper calls inside ordinary CRT routines, none touching IsDebuggerPresent, RDTSC, PEB, or GetTickCount.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00405B18: call 0x406229",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "With 64 matches across random CRT code, this is a pure compiler idiom (one-arg cdecl cleanup). No correlation with the documented DAT_005641b4 gate, the 58,279-iter SetCaretPos loop, or any anti-debug site. Skipping would detonate normal functions, not evasion gates."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic 'call dword ptr [imm32]' \u2014 every IAT call in the binary, including InterlockedIncrement, ReadConsoleInputA, GetModuleHandleW, GetProcAddress, and the DAT_00562d88 indirect at 0x40472D that launches the decrypted payload.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040448D: call dword ptr [0x401018]",
+          "analyst_citation": "static/10_reporting_draft.md:20",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Matches every indirect Win32 call in the image. While one of the 64 hits (0x40472D) is the payload-launcher '(*DAT_00562d90)()' identified by the analyst, the YARA pattern does not discriminate that site \u2014 it fires on ordinary API calls like ReadConsoleInputA and GetProcAddress. Skipping would just break normal API dispatch."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "'push ebp ; mov ebp,esp ; push [ebp+8]' \u2014 canonical function prologue followed by forwarding the first arg. Both hits (0x0040A0D1, 0x0040A1F3) are the same CRT exit-path thunks analyzed above.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040A0D1: push ebp",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Function prologues in CRT exit wrappers; no evasion semantics. Skipping corrupts frame setup rather than bypassing a check."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "Standard MSVC prologue + forward first arg; identical to qwen3_v1 pattern2. Both hits land in CRT exit-thunks at 0x40A0D1 and 0x40A1F3.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040A1F3: push ebp",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Compiler-emitted prologue of a CRT thunk, not an evasion check."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 59",
+          "hit_count": 64,
+          "semantic_interpretation": "'call rel32 ; pop ecx' cdecl one-arg cleanup; same 64 generic hits as qwen3_v1 pattern0.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00405B18: call 0x406229",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Matches ordinary CRT/helper calls across the image. No selectivity for any evasion site documented by the analyst (0x4048B0 timing loop, IsDebuggerPresent at IAT 0x4010D8, DAT_005641b4 gate)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic indirect 'call [imm32]'; hits every IAT-dispatched call plus the payload launcher at 0x40472D.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040472D: call dword ptr [0x562d88]",
+          "analyst_citation": "static/10_reporting_draft.md:20",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Fires on every indirect call, so there is no semantic discrimination of the IsDebuggerPresent or anti-VM call sites. Skipping would cripple normal API invocation, not any specific evasion check."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

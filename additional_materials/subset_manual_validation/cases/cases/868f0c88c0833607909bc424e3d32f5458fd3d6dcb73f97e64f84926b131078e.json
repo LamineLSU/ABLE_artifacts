@@ -1,0 +1,119 @@
+{
+  "sha256": "868f0c88c0833607909bc424e3d32f5458fd3d6dcb73f97e64f84926b131078e",
+  "sample_assessment": {
+    "malware_family": "IExpress/wextract SFX wrapper (Microsoft self-extracting archive host)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_sandbox (H8 open hypothesis)",
+        "evidence": "static/05_behavior_hypotheses.md:171 \u2014 H8 Anti-Analysis / Sandbox Detection Gating (MEDIUM CONFIDENCE \u2014 OPEN)"
+      },
+      {
+        "evasion": "anti_debug (suspected gating in WinMain FUN_00402bfb)",
+        "evidence": "static/10_reporting_draft.md:137,166 \u2014 analysis tool detection strings warrant investigation of WinMain for anti-sandbox/anti-debug gating"
+      },
+      {
+        "evasion": "process_check (REFUTED)",
+        "evidence": "symbolic/07_symbolic_report.md:17 and combined/combined_report.md:450 \u2014 H7 analysis tool detection REFUTED; CAPA match was a string-table false positive"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; jz short; jz near; mov eax,[ebp+...]  \u2014 a generic double-branch pattern on a zero test. No hits on disk so the pattern never matches anything in this binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits in the PE image. Pattern describes a generic zero-test + branch sequence that is not present byte-exact anywhere in the binary."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel; add esp,imm8; test eax,eax; jz near \u2014 generic post-call cdecl cleanup + success check. No hits on disk.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits. The pattern is a generic cdecl call-return-test-jz sequence; even if it matched it would be ordinary post-call flow, not evasion."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8 / pop edx / mov ecx, esi / call FUN_00406xxx / test eax,eax \u2014 this is a character-search idiom: loads a character literal (0x2E '.', 0x5B '[', 0x5D ']') into edx, passes a string object in ecx (this=esi) and calls a strchr-style helper. All 6 hits sit inside CLI/version/string parsing (e.g. 0x00401BC7 parses a '.' for version tokens with subsequent CompareStringA; 0x00406150/0x0040615E/0x00406170 parse '[' and ']' for section headers). No timing, PEB, API-based detection, or environment probe. It is ordinary string parsing plumbing.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "static/05_behavior_hypotheses.md:171",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 6 hits land in string/CLI/INF-section parsing helpers (push '.', '[' or ']' as the character to locate). Skipping these branches perturbs IExpress's argument/version/section tokenizer, not any anti-debug, anti-vm, anti-sandbox, timing or integrity check. The surrounding code calls CompareStringA on version fragments and parses INF-style bracketed tokens \u2014 benign installer logic. No evasion is implemented here."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v2_iter1.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "5B AD E8 25 05 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "pop ebx / lodsd / call rel32 \u2014 no wildcards, literal 4-byte relative displacement. Such an exact byte stream does not exist in the binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on disk. The pattern encodes a specific relative call displacement (0x525) that does not appear in this image."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "EC E8 74 FA FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "in al,dx / call rel32 (displacement -0x58C). Literal byte sequence absent from the PE.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits. Byte-exact sequence including a specific -0x58C call displacement does not match anywhere."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "EA E8 25 05 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Begins with 0xEA (far jmp ptr16:32) \u2014 highly unusual in user-mode PE; exact bytes not present in this image.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits. The leading 0xEA far-jmp byte plus this specific tail does not occur anywhere in the binary."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

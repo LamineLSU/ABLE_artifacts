@@ -1,0 +1,398 @@
+{
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v1_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 17 D0 00 00 8B 40 68 C1 E8",
+          "hit_count": 0,
+          "semantic_interpretation": "Intended to match a call followed by PEB->NtGlobalFlag fetch (mov eax,[eax+0x68];shr eax). The byte sequence assumes adjacency that the compiler did not emit in this image.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "n/a: 0 hits",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits on disk; the NtGlobalFlag sequence that does exist at file_off 0x555BB is separated from the preceding call by cmp/je bytes, so this strict concatenation never lands."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 17 D0 00 00 A8 01 74 20",
+          "hit_count": 0,
+          "semantic_interpretation": "Attempts to match call+testbit+je, conflating two disjoint fragments of the guard stub.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "n/a: 0 hits",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits; the bytes A8 01 occur only inside the PEB-check tail, never immediately after the E8 17 D0 00 00 call."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 0F 15 8C 50",
+          "hit_count": 0,
+          "semantic_interpretation": "Malformed attempt at push [ebp+8];call dword ptr [IAT]; 0F 15 is not the correct opcode for indirect call dword ptr [...].",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "n/a: 0 hits",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Byte pattern is incorrect (0F 15 instead of FF 15) so it cannot match any indirect IAT call in any PE."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [],
+      "rule_verdict": "UNCONFIRMED"
+    },
+    {
+      "yar_file": "gemma3_12b_v0_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC E8 17 D0 00 00",
+          "hit_count": 1,
+          "semantic_interpretation": "Microsoft hotpatch prologue (mov edi,edi; push ebp; mov ebp,esp) followed by the call that precedes the NtGlobalFlag anti-debug check. Matches the *entry* of the guard wrapper, not the check itself.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 80,
+          "disasm_anchor": "file_off 0x555BC: 8B FF              mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Bytes cover a function prologue and an opaque helper call. Skipping them perturbs control flow but does not directly disable an evasion predicate; the actual anti-debug decision is below, in the shr eax,8;test al,1 sequence."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "64 A1 30 00 00 00 8B 40 68 C1 E8 08",
+          "hit_count": 1,
+          "semantic_interpretation": "Classic PEB->NtGlobalFlag fetch: mov eax, fs:[0x30]; mov eax,[eax+0x68]; shr eax,8. This is precisely the anti-debug NtGlobalFlag read (PEB+0x68) used to detect debugger-created processes.",
+          "targets_evasion": "anti_debug",
+          "verdict": "LIKELY_BYPASS",
+          "confidence": 78,
+          "disasm_anchor": "file_off 0x555CB: 64 A1 30 00 00 00  mov eax, dword ptr fs:[0x30]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:95",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "The sequence is the well-known PEB.NtGlobalFlag read (MITRE T1497.001). Analyst pipeline flagged anti-debug via IsDebuggerPresent but did not itemise the NtGlobalFlag check specifically; skipping these bytes bypasses the heap/debug-flag test that gates the downstream IAT calls."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 8C 50 F4 00 50 FF 15 A0 50 F4 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Two back-to-back indirect IAT calls with absolute addresses 0x00F4508C / 0x00F450A0. The real binary uses 0x0047508C / 0x004750A0 instead, so this concrete pattern cannot match.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "n/a: 0 hits",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Absolute IAT addresses hardcoded in the pattern (0x00F4XXXX) do not appear in this image; the equivalent calls exist at 0x00475xxx."
+        }
+      ],
+      "rule_verdict": "MIXED"
+    },
+    {
+      "yar_file": "gemma3_12b_v1_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "64 A1 30 00 00 00 8B 40 68 C1 E8 08",
+          "hit_count": 1,
+          "semantic_interpretation": "PEB->NtGlobalFlag read (fs:[0x30] + [eax+0x68] + shr 8). Same anti-debug heuristic as gemma_v0 pattern1.",
+          "targets_evasion": "anti_debug",
+          "verdict": "LIKELY_BYPASS",
+          "confidence": 78,
+          "disasm_anchor": "file_off 0x555CB: 64 A1 30 00 00 00  mov eax, dword ptr fs:[0x30]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:95",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Same PEB NtGlobalFlag anti-debug sequence. One unambiguous hit at file_off 0x555CB inside an embedded/overlayed code blob used by the Delphi loader."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 FF 15 8C 50 F4 00 50 FF 15 A0 50 F4 00",
+          "hit_count": 0,
+          "semantic_interpretation": "push arg;call [IAT];push eax;call [IAT] with bogus IAT bases 0x00F450xx.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "n/a: 0 hits",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "IAT address constants in the pattern (0x00F450xx) do not match the image's actual IAT at 0x004750xx."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B FF 55 8B EC E8 17 D0 00 00 83 F8 01",
+          "hit_count": 1,
+          "semantic_interpretation": "Function prologue + helper call + cmp eax,1. The cmp/je immediately below (not captured) decides whether to short-circuit past the NtGlobalFlag check.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 72,
+          "disasm_anchor": "file_off 0x555BB+0x6: E8 17 D0 00 00    call 0xd022",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Covers prologue and the helper-call result test, but the actual anti-debug predicate (NtGlobalFlag read + test al,1) is outside the pattern boundary; removing these bytes alone breaks the wrapper without disabling the check conceptually."
+        }
+      ],
+      "rule_verdict": "MIXED"
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "83 F8 01 74 20 64 A1 30 00 00 00",
+          "hit_count": 1,
+          "semantic_interpretation": "cmp eax,1; je +0x20; mov eax,fs:[0x30]. Spans the short-circuit that returns early when the helper reports 'clean' and the entry into the PEB access.",
+          "targets_evasion": "anti_debug",
+          "verdict": "LIKELY_BYPASS",
+          "confidence": 76,
+          "disasm_anchor": "file_off 0x555B6+0x10: 83 F8 01            cmp eax, 1",
+          "analyst_citation": "static/05_behavior_hypotheses.md:94",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Captures the gate that arms the PEB NtGlobalFlag check plus the first 6 bytes of the PEB access. Neutralising these bytes disables the anti-debug branch (T1497.001)."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "61 B1 E8 17 D0 00 00 83 F8 01 FF 15 8C 50 F4 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Mangled prefix bytes (popad + mov cl,...) that are not emitted here, plus the same F4-based IAT address that does not exist.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "n/a: 0 hits",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Prefix bytes 61 B1 do not appear before the call; IAT constants also wrong."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 FF 15 8C 50 F4 00 50 FF 15 A0 50 F4 00",
+          "hit_count": 0,
+          "semantic_interpretation": "IAT call sequence with wrong absolute addresses (0x00F450xx instead of 0x004750xx).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "n/a: 0 hits",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "IAT address constants don't match the image."
+        }
+      ],
+      "rule_verdict": "MIXED"
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC E8 17 D0 00 00 83 F8 01 74 20",
+          "hit_count": 1,
+          "semantic_interpretation": "Hotpatch prologue + helper call + cmp eax,1 + je +0x20. Represents the 'if helper says clean, skip anti-debug' shortcut.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 70,
+          "disasm_anchor": "file_off 0x555BB+0x6: E8 17 D0 00 00    call 0xd031",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Covers prologue and the 'already-clean' shortcut. Removing these bytes disturbs control flow but doesn't itself disable any predicate (the predicate \u2014 shr/test \u2014 is past the pattern tail)."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "64 A1 30 00 00 00 8B 40 68 C1 E8 08 A8 01 50",
+          "hit_count": 0,
+          "semantic_interpretation": "Attempts to match NtGlobalFlag read followed by push eax; actual code has jne (75 10) instead of push (50), so the strict pattern misses by one byte.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "n/a: 0 hits",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The binary emits test al,1; jne ... (A8 01 75 10), not A8 01 50 \u2014 so no disk match."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 E8 4F 00 00 00 59 FF 75 08",
+          "hit_count": 1,
+          "semantic_interpretation": "push [ebp+8]; call 0x87; pop ecx; push [ebp+8] \u2014 standard cdecl argument re-push around an intra-module helper. No security semantics.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "file_off 0x555DB: FF 75 08            push dword ptr [ebp+8]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Generic caller-cleanup pattern; skipping would corrupt stack but implement no evasion bypass."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v0_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "83 F8 01 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1 followed by a near call. The cmp/je sequence in this binary uses je (74 20), not a follow-on call.",
+          "targets_evasion": "opaque_predicate",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 92,
+          "disasm_anchor": "n/a: 0 hits",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact (masked) hits; the required E8 after cmp eax,1 does not appear."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "50 FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "push eax; call dword ptr [IAT slot] \u2014 the ubiquitous glue for any Win32 API call that passes a freshly-returned handle. 64 hits is essentially 'any API call'.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "file_off 0x15508: FF 15 44 50 47 00  call dword ptr [0x475044]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches any WinAPI indirect call after a push eax. 64 hits across the binary confirms it is generic plumbing, not an evasion predicate."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "C1 E8 08 A8 01 75 ??",
+          "hit_count": 1,
+          "semantic_interpretation": "shr eax, 8; test al, 1; jne rel8 \u2014 the decision of the NtGlobalFlag anti-debug check (tests bit 8 of NtGlobalFlag indicating debugged heap).",
+          "targets_evasion": "anti_debug",
+          "verdict": "LIKELY_BYPASS",
+          "confidence": 82,
+          "disasm_anchor": "file_off 0x555C4+0x10: C1 E8 08           shr eax, 8",
+          "analyst_citation": "static/05_behavior_hypotheses.md:89",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Captures the exact decision point of the PEB NtGlobalFlag anti-debug check. Skipping the jne (or forcing the fall-through) prevents the guard from branching around the protected API pair."
+        }
+      ],
+      "rule_verdict": "MIXED"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 17 D0 00 00 83 F8 01 74 20",
+          "hit_count": 1,
+          "semantic_interpretation": "call 0xd02c; cmp eax,1; je +0x20 \u2014 the 'clean helper, skip NtGlobalFlag check' short-circuit around the PEB probe.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 70,
+          "disasm_anchor": "file_off 0x555B1+0x10: E8 17 D0 00 00    call 0xd02c",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Covers the preamble and the conditional that *already* skips the anti-debug predicate when taken; patching these bytes is control-flow perturbation rather than disabling an evasion check."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "A8 01 75 10",
+          "hit_count": 1,
+          "semantic_interpretation": "test al, 1; jne +0x10 \u2014 final predicate of the PEB NtGlobalFlag anti-debug check.",
+          "targets_evasion": "anti_debug",
+          "verdict": "LIKELY_BYPASS",
+          "confidence": 83,
+          "disasm_anchor": "file_off 0x555C7+0x10: A8 01               test al, 1",
+          "analyst_citation": "static/05_behavior_hypotheses.md:95",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Directly covers the jne that completes the NtGlobalFlag anti-debug check. Flipping or skipping this jne forces the check to be neutralised (always fall-through) regardless of NtGlobalFlag state."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 98 52 F4 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call with bogus address 0x00F45298; the real image uses 0x00475298.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "n/a: 0 hits",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "IAT address constant 0x00F45298 doesn't match this PE's IAT."
+        }
+      ],
+      "rule_verdict": "MIXED"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [],
+      "rule_verdict": "UNCONFIRMED"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Hive ransomware (Delphi v1 variant)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent string + YARA anti_dbg/SEH_Init)",
+        "evidence": "static/05_behavior_hypotheses.md:95 \u2014 String at 0x004afe2c: IsDebuggerPresent; static/10_reporting_draft.md:133 \u2014 Debugger detection via IsDebuggerPresent"
+      },
+      {
+        "evasion": "anti_vm (VMware string references)",
+        "evidence": "static/05_behavior_hypotheses.md:89-96 \u2014 capa anti-analysis/T1497.001 VMware string references; vmware-usbarbitator64/vmware-converter in kill list"
+      },
+      {
+        "evasion": "process_check (AV/DB service kill list + extension blacklist)",
+        "evidence": "static/05_behavior_hypotheses.md:16,50 \u2014 kill list at 0x00494c00 (DefWatch, ccEvtMgr, sqlservr, RTVscan, zhudongfangyu, vmware-*, dbsrv12); extension blacklist at 0x00493bd0"
+      },
+      {
+        "evasion": "integrity_check (SEH chaining / SEH_Save/SEH_Init)",
+        "evidence": "static/05_behavior_hypotheses.md:89-94 \u2014 entry() FS:[0] SEH chain manipulation; YARA SEH_Save, SEH_Init"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": [
+      {
+        "evasion": "anti_debug via PEB.NtGlobalFlag read (MITRE T1497.001 sub-technique)",
+        "which_rule": "gemma3_12b_v0_iter0.yar",
+        "which_pattern": "pattern1 (64 A1 30 00 00 00 8B 40 68 C1 E8 08)",
+        "evidence": "file_off 0x555CB: mov eax, fs:[0x30]; mov eax,[eax+0x68]; shr eax,8 \u2014 direct NtGlobalFlag probe. Analyst reports mention IsDebuggerPresent and generic anti_dbg YARA, but never itemise the NtGlobalFlag PEB-field check."
+      },
+      {
+        "evasion": "anti_debug jne gate on NtGlobalFlag (test al,1; jne)",
+        "which_rule": "qwen3_latest_v0_iter0.yar",
+        "which_pattern": "pattern2 (C1 E8 08 A8 01 75 ??)",
+        "evidence": "file_off 0x555D4: shr eax,8; test al,1; jne. The concrete decision instruction of the NtGlobalFlag anti-debug guard is not cited in static/*, dynamic/*, or combined/* reports."
+      },
+      {
+        "evasion": "anti_debug NtGlobalFlag branch (A8 01 75 10)",
+        "which_rule": "qwen3_latest_v2_iter2.yar",
+        "which_pattern": "pattern1 (A8 01 75 10)",
+        "evidence": "file_off 0x555D7: test al,1; jne +0x10 \u2014 the exact jne that bypasses the post-guard IAT pair when NtGlobalFlag debug bit is set. Not enumerated in analyst evasion list."
+      }
+    ]
+  },
+  "sha256": "b2493a580153291b69ca23190d00a00b1220cd0aadf469b3974fdaa726516649"
+}

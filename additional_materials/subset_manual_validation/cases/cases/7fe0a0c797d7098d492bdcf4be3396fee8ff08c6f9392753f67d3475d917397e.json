@@ -1,0 +1,211 @@
+{
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter1.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "74 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Pattern is just `jz rel8` followed by 4 arbitrary wildcard bytes. First hits are in the DOS stub / PE header (file offsets 0x60, 0x1D9, 0x1DC, 0x203, 0x22C), where 0x74 bytes happen to appear inside strings like 'program cannot be run in DOS mode' and section names ('.text', '.idata', '.rsrc'). Even when they land in code, `jz` is the most generic branch opcode in x86.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00000010: je 0x32",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:109",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Matches land inside the DOS stub / rich header / section table, not in evasion-bearing code. Short `jz` with 4 arbitrary bytes is the most common 5-byte pattern in any PE."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32; add esp, imm8; test eax,eax; jz rel32 \u2014 generic post-call status check idiom. Does not exist in this binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits in the on-disk image."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 6,
+          "semantic_interpretation": "`push imm8; pop edx; mov ecx,esi; call helper` \u2014 all hits load 0x2e ('.'), 0x5b ('['), or 0x5d (']') into edx and call a string-search helper (FUN_4066c8/FUN_40667f). This is WExtract parsing a file path for extensions and brackets, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "static/05_behavior_hypotheses.md:91",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits are in standard path-parsing code searching for '.', '[', ']' characters \u2014 not an anti-analysis comparison. Skipping would corrupt path handling, not bypass any evasion."
+        }
+      ]
+    },
+    {
+      "yar_file": "llama3.1_8b_v2_iter2.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`test eax,eax; jz rel8; ...` \u2014 standard null-check after API return. Hits consistently follow benign APIs: _vsnprintf, GetProcAddress, AllocateAndInitializeSid, GetTokenInformation (all in the SeShutdownPrivilege / shutdown-privilege path already documented as legitimate WExtract code).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401835: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:109",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Every observed hit is a conventional MSVC null-check on an API handle/result. No timing, no PEB, no CPUID \u2014 matches analyst's finding that no anti-debug/anti-VM was present."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? FF D0",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32; call eax \u2014 typical resolved-then-invoked pointer pattern. Not present in this binary.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax, 0x1000; jb rel32 \u2014 would be a size/threshold comparison. Absent from this image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax; jz +0x12; push 0x5b; pop edx; mov ecx,esi; call helper \u2014 after a preceding char-search for ']' returned nonzero, this calls the char-search helper again looking for '[' (0x5b). This is WExtract's path parser that validates bracketed section names, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:91",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit in a bracket-matching string search, not an anti-analysis comparator. Skipping the je would skip the legitimate '[' probe, not bypass evasion."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax; jz rel32 \u2014 the long-form null check after API calls. Observed sites: after OpenProcessToken, GetTokenInformation, GetLastError chain at 0x4018F8; after FUN_402773 / GetFileVersionInfoSizeA / GlobalAlloc / GlobalLock at 0x402935\u20130x402974. These implement the SeShutdownPrivilege flow (H3, documented as legitimate) and the version-info reader \u2014 nothing evasion-related.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:109",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Every hit is a standard MSVC post-API null-check. Analyst explicitly states no debugger detection, timing, or CPUID was found \u2014 these matches are benign error handling."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`call dword ptr [imm32]` \u2014 the universal 6-byte indirect IAT call encoding. All hits are calls through the import table to KERNEL32/ADVAPI32/VERSION/msvcrt functions (LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, GetFileVersionInfoSizeA, _vsnprintf, GetFileAttributesA, etc.). This is the IAT-call opcode, not an evasion primitive.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:91",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Skipping `FF 15 ?? ?? ?? ??` would skip every imported API call \u2014 this is the fundamental import-call opcode, not an evasion check. 64 hits covers most of the IAT and none of them target anti-analysis APIs."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax; jz rel32 \u2014 same generic long-form null-check as the rule above. Hits are post-OpenProcessToken / GetTokenInformation / GetFileVersionInfoSizeA / GlobalAlloc / GlobalLock. All are benign return-value checks in the WExtract shutdown-privilege and version-info flows.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:109",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Standard MSVC error-handling idiom. Analyst verified no anti-debug/anti-VM/timing present in this image."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`call dword ptr [imm32]` \u2014 generic 6-byte indirect call through the IAT. Hits dispatch to LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, _vsnprintf, GetFileVersionInfoSizeA, GetFileAttributesA, etc. Not an evasion primitive.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:91",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "IAT-call opcode; matching on this skips every imported API call in the binary, indiscriminately. None of the resolved targets are anti-analysis APIs (no IsDebuggerPresent, NtQueryInformationProcess, GetTickCount, QueryPerformanceCounter, etc.)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "BA 04 01 00 00 E8 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "mov edx, 0x104 (MAX_PATH=260); call helper \u2014 sets up a MAX_PATH-sized buffer length and calls a buffer-init routine (FUN_40658a). Immediately followed by GetFileAttributesA on the resulting path. This is the WExtract file-path preparation code in FUN_00403ba2's I/O path, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004064CE: add al, 1",
+          "analyst_citation": "static/05_behavior_hypotheses.md:91",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit; constant 0x104 is MAX_PATH, passed to a memset-style helper before GetFileAttributesA. Cabinet-install path-setup code, no evasion semantics."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress/WExtract self-extracting cabinet wrapper (v11.00.17763.1) \u2014 unsigned, anomalous 2022 timestamp, non-standard mutex 'iPc9:h'; wraps an embedded cabinet and executes an INF via advpack!DoInfInstall. No actual anti-analysis/anti-VM/anti-debug primitives observed in the image.",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_sandbox (weak): capa 'reference analysis tools strings' (MBC B0013.001) \u2014 string-level reference only, no active comparison identified",
+        "evidence": "static/05_behavior_hypotheses.md:91 (H6 section, LOW confidence); symbolic/06_hypothesis_verification.md:99 (H6 verification)"
+      },
+      {
+        "evasion": "anti_debug: explicitly NOT FOUND \u2014 analyst confirms no IsDebuggerPresent, timing checks, or CPUID",
+        "evidence": "symbolic/06_hypothesis_verification.md:109"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "7fe0a0c797d7098d492bdcf4be3396fee8ff08c6f9392753f67d3475d917397e"
+}

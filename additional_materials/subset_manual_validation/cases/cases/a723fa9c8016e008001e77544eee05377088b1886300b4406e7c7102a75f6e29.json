@@ -1,0 +1,115 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 E8 ?? 05 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; je +0x12; call rel32 with upper bytes 0x05000000 \u2014 supposed to match an API-result-check followed by a near call, but this exact byte sequence does not exist in the image.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Byte-exact search produced zero hits on the on-disk image. Pattern cannot bypass anything because it is not present."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 88 A0 02 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call dword ptr [0x0002A088] \u2014 an IAT-style call targeting a low VA that does not exist in this binary's IAT layout (.idata is at 0x40A000).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The IAT in this PE lives around 0x40A0xx so a hard-coded 0x0002A088 target would never appear."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "A1 88 85 02 00 85 C0 74 07",
+          "hit_count": 0,
+          "semantic_interpretation": "mov eax,[0x00028588]; test eax,eax; je +7 \u2014 a global-variable zero-check. Targets a VA that does not appear in this image.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Absolute address 0x00028588 is outside this image's address space (base 0x00400000)."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ??",
+          "hit_count": 64,
+          "semantic_interpretation": "test eax,eax ; je rel8 \u2014 the universal post-call success-check idiom emitted by MSVC. Hits land on returns from _vsnprintf, GetProcAddress, AllocateAndInitializeSid, GetTokenInformation, FreeSid, GlobalAlloc, etc. \u2014 all ordinary Win32 return-value tests, not evasion gates.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00401835: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:113",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 matches across the .text section \u2014 this is the canonical compiler idiom for 'did the API succeed'. Symbolic verification (H6 REFUTED) explicitly found no IsDebuggerPresent / NtQueryInformationProcess / timing checks, so skipping these branches only perturbs legitimate error-handling flow (AllocateAndInitializeSid, GetTokenInformation, OpenProcessToken error paths)."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax ; je rel32 \u2014 same idiom as pattern0 but with the long-form conditional jump. Hits follow OpenProcessToken (0x4018F8), GetFileVersionInfoSizeA (0x40294D), and other routine API return checks.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:113",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "36 matches on generic API success/failure branches (e.g. OpenProcessToken\u2192je handling the shutdown-privilege acquisition error path at 0x4019c9). No anti-debug/anti-VM API target is hit. Skipping these je's only perturbs control flow within normal error handling; it does not bypass any documented evasion."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Bare 'call rel32' \u2014 matches every near-call in the binary with no discriminating bytes. Hits include ordinary helper calls (call 0x401781 _vsnprintf wrapper, call 0x406ce0 __security_check_cookie epilogue, etc.).",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x0040189A: call 0x406ce0",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:113",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "A single near-call instruction template matches every E8-encoded call site in the image (including __security_check_cookie and internal helpers). This byte shape carries no semantics that could target an evasion check; skipping them would randomly break the program."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress SFX wrapper (wextract.exe; benign Microsoft installer used as delivery vehicle \u2014 payload is in embedded cabinet)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (hypothesized via SEH frames, H6) \u2014 REFUTED by symbolic verification",
+        "evidence": "static/05_behavior_hypotheses.md:96 ; symbolic/06_hypothesis_verification.md:17 ; symbolic/06_hypothesis_verification.md:113"
+      },
+      {
+        "evasion": "process_check (Capa MBC 'Analysis Tool Discovery: Process detection') \u2014 judged a false positive on generic CRT enumeration",
+        "evidence": "symbolic/06_hypothesis_verification.md:114 ; symbolic/06_hypothesis_verification.md:117"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "a723fa9c8016e008001e77544eee05377088b1886300b4406e7c7102a75f6e29"
+}

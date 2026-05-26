@@ -1,0 +1,71 @@
+{
+  "rules": [
+    {
+      "iteration": 1,
+      "model": "llama3.1_8b",
+      "prompt_version": "v1",
+      "yar_file": "llama3.1_8b_v1_iter1.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 5,
+          "semantic_interpretation": "Generic `mov ecx, esi; call <func>; test eax, eax; je <target>` sequence \u2014 a thiscall invocation followed by a zero/non-zero success check. The hit sites (0x401BCA, 0x406161, 0x406181) fall inside a command-line / path parsing routine that compares single-character separators (0x2E '.', 0x5B '[', 0x5D ']') and eventually funnels into CompareStringA (IAT 0x40A068) \u2014 i.e., IExpress switch/SED parsing, not a sandbox probe. Hits at 0x406093 and 0x40619C land mid-instruction (`cld`/`std`/`F3 FC`), so they are spurious byte-overlap hits. No timing, PEB, registry-key, or process-enumeration comparison appears in the window.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x00401BCA: mov ecx, esi",
+          "analyst_citation": "static/10_reporting_draft.md:66",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern matches any `this`-call followed by a zero-test and a long-form `je`. The three real hits sit inside an IExpress command-line parser whose final decision branches into CompareStringA for '/C'/'/D'/'/T' switch recognition. Nothing here reads the keyboard layout, locale, PEB, or timing counters, so the rule's stated CAPE signatures (`queries_keyboard_layout`, `queries_locale_api`) are not implemented at any hit. The other two hits are instruction-mid false positives. Skipping the je would merely re-route parsing control flow; no evasion is bypassed."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "`cmp eax, 1 ; je +0x12 ; mov ecx, [ebp-8]` \u2014 a tiny switch/equality dispatch that does not exist in this image.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 byte-exact hits on the on-disk image, so the rule cannot fire against this sample and cannot bypass anything."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "`cmp eax, 0x1000 ; jb <target>` \u2014 typical heap/VirtualAlloc threshold check, but absent from this binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 byte-exact hits in the image; no opportunity to bypass any check."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress self-extracting wrapper (wextract.pdb) \u2014 bundler around embedded cabinet payload; outer shell is benign Microsoft installer runtime",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_sandbox (IsUserAnAdmin admin-SID check at sub_4018a3 \u2014 may fail under limited-user sandboxes and cause different code path)",
+        "evidence": "symbolic/06_hypothesis_verification.md:54 and combined/combined_report.md:316"
+      },
+      {
+        "evasion": "process_check (passive reference to analysis-tool strings in .rsrc dialog resources, capa B0013.001 \u2014 no active enumeration)",
+        "evidence": "static/10_reporting_draft.md:64; symbolic/06_hypothesis_verification.md:88"
+      },
+      {
+        "evasion": "timing (Sleep(1000) retry loop in singleton guard in FUN_00406a60 entry \u2014 weak, incidental sandbox delay rather than deliberate evasion)",
+        "evidence": "static/10_reporting_draft.md:66"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "5f1dde76f95578ac3040c4ac0ffafb0eadc68234eeccbb647a32e917d9e4ebb2"
+}

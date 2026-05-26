@@ -1,0 +1,123 @@
+{
+  "sha256": "e49fd3959894df00e85dc1916b52d90b00dd1229118d463f28b634a8944d5070",
+  "sample_assessment": {
+    "malware_family": "Named-pipe IPC backdoor (VS2008, Hebrew-localised; PDB C:\\hizi\\tohebij.pdb)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent import)",
+        "evidence": "static/05_behavior_hypotheses.md:43: Import IsDebuggerPresent @ 0x00401134 (anti_dbg YARA)"
+      },
+      {
+        "evasion": "timing_check (GetTickCount / QueryPerformanceCounter / Sleep)",
+        "evidence": "static/05_behavior_hypotheses.md:44-45 and static/10_reporting_draft.md:70-71"
+      },
+      {
+        "evasion": "anti_debug SEH wrapper (SetUnhandledExceptionFilter)",
+        "evidence": "static/05_behavior_hypotheses.md:46; YARA SEH_Save/SEH_Init"
+      },
+      {
+        "evasion": "opaque_predicate (g_5a3220 dead-code gate)",
+        "evidence": "symbolic/07_symbolic_report.md:35,91,109; symbolic/06_hypothesis_verification.md:144"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / jz rel32 / mov eax,[ebp+imm8] \u2014 generic null-check branch pattern. Not present on disk.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits in the 281 KB image; the pattern never appears, so no skip action can bypass anything."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 6,
+          "semantic_interpretation": "CALL rel32 / ADD ESP,imm8 / TEST EAX,EAX / JZ rel32 \u2014 cdecl call-stack-cleanup followed by a zero-return branch. At all five shown sites the callee is the same 0x408ee6 (a string/token parsing helper reached via lea edi,[ebp-0x1ac] / lea esi,[ebp-0x1dc] / push counter) and the JZ always targets the same error-exit block 0x409efd. This is a tokenizer/parser error-propagation idiom, not an environment probe.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040945F: call 0x408ee6",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Callee 0x408ee6 is an internal helper (not an IAT indirect), there is no GetTickCount / IsDebuggerPresent / PEB / cpuid / rdtsc anywhere in the \u00b148-byte windows, and the shared error-exit target 0x409efd plus the push ebx / lea edi/lea esi argument setup point to a cdecl parsing routine. The analyst's anti-debug / timing evidence cites 0x401118/0x401134/0x40119c \u2014 none of those addresses appear in these windows. Skipping the JZ here would merely perturb parser control flow."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "50 83 F8 11 74 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "push eax / cmp eax,0x11 / jz rel8 \u2014 compare-with-17 branch. Absent from the image.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No byte-exact occurrences found; cannot bypass what is not present."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 75 ?? 53 FF 15 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / jnz rel8 / push ebx / call [IAT] \u2014 canonical anti-debug-shaped pattern (IsDebuggerPresent / SEH style). Not present.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "static/05_behavior_hypotheses.md:43",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits in the 281 KB image despite the sample importing IsDebuggerPresent @ 0x401134; the author's template does not match the actual call-site encoding used by this compiler build."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "57 50 FF 15 ?? ?? ?? ?? 8B CA",
+          "hit_count": 0,
+          "semantic_interpretation": "push edi / push eax / call [IAT] / mov ecx,edx \u2014 IAT indirect-call idiom. Absent from the image.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No byte-exact hits; no bypass possible."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "56 57 FF 15 ?? ?? ?? ?? 8B D2",
+          "hit_count": 0,
+          "semantic_interpretation": "push esi / push edi / call [IAT] / mov edx,edx \u2014 another IAT indirect-call idiom. Absent.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No byte-exact hits; no bypass possible."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

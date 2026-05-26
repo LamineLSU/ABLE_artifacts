@@ -1,0 +1,179 @@
+{
+  "sha256": "01a8dc2b16e2d9f41ba598e829f978e7763eef6431964f805c2f2325dff36a2f",
+  "sample_assessment": {
+    "malware_family": "IExpress SFX wrapper (wextract.exe) \u2014 payload unknown",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (SEH macros only, compiler-generated, not intentional)",
+        "evidence": "static/05_behavior_hypotheses.md:83"
+      },
+      {
+        "evasion": "no anti-debug APIs present",
+        "evidence": "static/05_behavior_hypotheses.md:85"
+      },
+      {
+        "evasion": "no timing checks (no GetTickCount/QPC)",
+        "evidence": "static/05_behavior_hypotheses.md:86"
+      },
+      {
+        "evasion": "no VM detection (no CPUID / VM reg keys)",
+        "evidence": "static/05_behavior_hypotheses.md:87"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v1_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? 74 07",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / je rel32 / je rel8 \u2014 double-branch pattern, but no occurrences on disk.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "static/05_behavior_hypotheses.md:85",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern has 0 byte-exact hits in the PE image."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? 7D 0E",
+          "hit_count": 0,
+          "semantic_interpretation": "test/je/jge pattern \u2014 no hits.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "static/05_behavior_hypotheses.md:85",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern has 0 byte-exact hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? 7E 0F",
+          "hit_count": 0,
+          "semantic_interpretation": "test/je/jle pattern \u2014 no hits.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "static/05_behavior_hypotheses.md:85",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern has 0 byte-exact hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [],
+      "rule_verdict": "UNCONFIRMED"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 20,
+          "semantic_interpretation": "call rel32 ; test eax,eax ; je rel32 \u2014 the universal 'check return value, branch on zero' idiom. Hits land on generic wrapper internals: string-comparison helpers before CompareStringA (0x401BCC), GetFileVersionInfoSizeA prep (0x402930), CreateEventA setup (0x402D15), and IExpress init routines (0x402F48/0x402F5F). None of the callees are anti-debug/VM/timing APIs.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BD1: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:85",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "20 hits, all on generic return-code check + conditional-jump plumbing surrounding benign IExpress wrapper calls (CompareStringA, GetFileVersionInfoSizeA, CreateEventA, init helpers). The pipeline explicitly verified this wrapper has NO anti-debug/VM/timing APIs (H6 CONFIRMED), so the pattern necessarily cannot be matching evasion logic \u2014 it matches general control flow."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 74 FA FF FF 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "call to sub at -0x58C relative offset followed by test/je. Single hit at 0x0040619E in a string-scanning helper; not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 80,
+          "disasm_anchor": "0x0040619E: call + test + je (wrapper string helper)",
+          "analyst_citation": "static/05_behavior_hypotheses.md:85",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit in string-parsing helper region (~0x40619E sits in the same block as pattern1 of v3 around char-delimiter scanning). No evasion API called; behaves as generic control flow."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 E3 FA FF FF E9 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call + unconditional jmp \u2014 no on-disk occurrences.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits in the image."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 25 05 00 00 85 C0 74 ??",
+          "hit_count": 1,
+          "semantic_interpretation": "Byte-window hit at 0x00406155, but the capstone decode at that offset shows the 'hit' bytes actually land mid-instruction of a retf 0x840f / sal / xor sequence \u2014 i.e. the match is a substring inside a different instruction stream, not a real call+test+je block. No actual evasion code.",
+          "targets_evasion": "unknown",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 70,
+          "disasm_anchor": "0x00406149: retf 0x840f",
+          "analyst_citation": "static/05_behavior_hypotheses.md:85",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Byte-exact hit exists but is misaligned relative to the disassembler's instruction boundaries \u2014 the bytes are inside a retf encoding. Even interpreted as call/test/jz, the wrapper has no anti-debug APIs to gate, so skipping this branch would not bypass any documented evasion."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? FD FF FF",
+          "hit_count": 2,
+          "semantic_interpretation": "test eax,eax ; je rel32 (backward-branching ~0x300 bytes). Hit at 0x00406168 is inside a character-search loop that repeatedly calls sub_40667f with chars 0x5d/0x5b (']', '[') \u2014 this is a command-line/path delimiter scanner in the IExpress wrapper, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00406168: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:85",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Both hits fall inside a string-delimiter scanning loop (bracket lookups for IExpress directive parsing). Skipping the je just perturbs the wrapper's argument parser \u2014 no evasion is bypassed. Analyst explicitly confirmed wrapper has minimal/compiler-generated anti-analysis only."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 E3 FA FF FF 83 C4 04",
+          "hit_count": 0,
+          "semantic_interpretation": "call + add esp, 4 (cdecl cleanup) \u2014 no hits.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

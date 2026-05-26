@@ -1,0 +1,79 @@
+{
+  "rules": [
+    {
+      "iteration": 1,
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "yar_file": "qwen3_latest_v3_iter1.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 59",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic `call rel32` followed by `pop ecx` \u2014 standard cdecl stack cleanup after a single-arg function call. All 5 shown hits are CRT-style intra-binary calls (call 0x406bb7, call 0x406ff8, etc.) with no comparison, no timing-API result consumption, no PEB touch, and no IAT sentinel. This is ubiquitous compiler boilerplate in VS2008 CRT code.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00404276: call 0x406bb7",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 hits, none adjacent to a decision on an anti-analysis oracle (no IsDebuggerPresent, GetTickCount, NtQueryInformationProcess, cpuid, rdtsc, locale/keyboard-layout APIs). Skipping an arbitrary call+pop-ecx pair would simply corrupt the program, not bypass a sandbox check. Rule claims mapping to queries_locale_api/queries_keyboard_layout/mouse_movement_detect but the bytes have no relation to those checks."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic `call dword ptr [mem32]` \u2014 indirect call through an absolute pointer. Every shown hit resolves to a legitimate IAT entry (LoadLibraryA, RequestWakeupLatency, CreateSemaphoreW, LCMapStringW, DebugActiveProcessStop). None of the target APIs in the shown hits are anti-debug/anti-vm/timing oracles whose return value feeds a guard branch.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040437B: call dword ptr [0x401000]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:44",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is the encoding of any `call [imm32]` instruction, dominated in PE binaries by ordinary IAT invocations. While the analyst notes IsDebuggerPresent is imported at 0x0040110c, the rule matches every indirect call indiscriminately \u2014 it does not selectively fire on the IsDebuggerPresent guard. Skipping arbitrary IAT calls is control-flow perturbation, not evasion bypass."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 3,
+          "semantic_interpretation": "Classic x86 function prologue: `push ebp ; mov ebp, esp ; push [ebp+8]` \u2014 save frame pointer and forward first argument. Shown hits (0x409FB1, 0x40D76F) are tiny wrapper/thunk functions; one of them (0x40D76F) wraps ExitProcess, the others are CRT helpers. No comparison or branch on an evasion oracle.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00409FB1: push ebp",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Prologue bytes are structural; skipping them would break the frame and the argument push, preventing normal execution rather than bypassing an evasion. No locale/keyboard/mouse-movement semantics present at any hit."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "VS2008-compiled stage-1 dropper (unknown family; heavy CRT linkage, IAT rebuilder, TEA/XTEA-family crypto, IsDebuggerPresent anti-debug)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent import + YARA DebuggerHiding__Active / anti_dbg / SEH_Save / SEH_Init)",
+        "evidence": "static/05_behavior_hypotheses.md:40-53; static/10_reporting_draft.md:20"
+      },
+      {
+        "evasion": "timing_check (10M+ iteration timing loops for sandbox evasion)",
+        "evidence": "symbolic/07_symbolic_report.md:78,122,155; symbolic/06_hypothesis_verification.md:49"
+      },
+      {
+        "evasion": "anti_static_analysis via runtime IAT reconstruction / dynamic API resolution",
+        "evidence": "static/05_behavior_hypotheses.md H2 (rebuild import table at 0x404ca9, link many functions at runtime at 0x41239c)"
+      },
+      {
+        "evasion": "stack-string / obfuscated stackstrings (T1027.005)",
+        "evidence": "static/05_behavior_hypotheses.md H3 (capa contain obfuscated stackstrings at 0x4043b9)"
+      },
+      {
+        "evasion": "target profiling / geo kill-switch candidate (locale, language, hostname, OS version, geolocation)",
+        "evidence": "static/05_behavior_hypotheses.md H4 at 0x40516c"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "7f874dbe9430e9e578b7e328e9b114cb105b3d1b427b4d4d69a237a225394937"
+}

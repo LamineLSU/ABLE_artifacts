@@ -1,0 +1,359 @@
+{
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v0_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "56 FF 15 28 A2 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "push esi; indirect call through address 0x0041A228 \u2014 annotated as IAT slot; address lies inside .text (CIL region), not a static import table entry",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk. Binary has a single static IAT entry (_CorExeMain from mscoree.dll). Address 0x0041A228 is inside .text at offset 0x1A228, which is CIL bytecode. No static FF-15 dispatch sequences for Win32 APIs exist on disk."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 E8 4E 00 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "push dword ptr [ebp+8]; near call +0x4E \u2014 generic argument push and relative call; no evasion semantics",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The specific relative displacement 0x4E paired with this prefix does not occur at any file offset. CIL blob dominates .text; the model likely derived this from CIL-as-x86 disassembly noise."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "55 8B EC E8 BB 21 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Standard x86 function prologue (push ebp; mov ebp,esp) followed by near call +0x21BB \u2014 generic prologue+call; no evasion semantics",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. This .NET binary has no real native function prologues; .text is CIL bytecode. The specific call displacement 0x21BB does not match any byte sequence in the binary."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v1_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "51 8B F8 55 8B EC 83 F8 01 74 20",
+          "hit_count": 0,
+          "semantic_interpretation": "push ecx; mov edi,eax; push ebp; mov ebp,esp; cmp eax,1; jz +0x20 \u2014 return-value comparison (check if eax==1) with conditional branch; the jump target 0x0A14EC76 mentioned in the comment is far above the binary's load range, confirming this was hallucinated from CIL misinterpretation",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "static/10_reporting_draft.md:14",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The 11-byte sequence interleaves a function prologue with a cmp/jz \u2014 a layout that would only arise from misreading CIL bytecode as x86. The comment's jump target (0x0A14EC76) is far outside the binary's address space, confirming model hallucination. Anti-sandbox logic in this sample lives in managed CIL, invisible to native byte-pattern rules."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 15 ?? ?? ?? ?? 83 65 E4 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call through any IAT slot followed by 'and dword ptr [ebp-0x1c],0' \u2014 post-API-call local variable clear; no clear evasion semantics",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits despite 4-byte wildcard covering any IAT address. Binary has only one static IAT entry; no FF 15 sequences followed by 83 65 E4 00 exist in the CIL blob."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ?? 83 F8 01 74 20",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect IAT call followed by cmp eax,1; jz +0x20 \u2014 checking API return value equals 1 then branching; plausibly a sandbox or environment check gating further execution",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "",
+          "analyst_citation": "static/05_behavior_hypotheses.md:27",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits despite wildcarded IAT address. While the analyst documented anti-sandbox API checks (T1083, MBC B0013.001), that logic is in managed CIL. No static FF 15 dispatch sequences for Win32 APIs appear on disk in this .NET binary."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 E8 4E 00 00 00 59",
+          "hit_count": 0,
+          "semantic_interpretation": "push [ebp+8]; call +0x4E; pop ecx \u2014 argument setup, relative call, cdecl stack cleanup; generic calling convention, no evasion semantics",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The fixed relative displacement 0x4E and surrounding bytes do not occur anywhere in the binary."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "55 8B EC 83 EC 48 56 FF 15 C0 A0 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Standard x86 function prologue (push ebp; mov ebp,esp; sub esp,0x48; push esi) followed by indirect call to 0x0041A0C0 \u2014 a function that calls a Win32 API immediately after prologue; address inside .text CIL region",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. 0x0041A0C0 is inside .text (offset 0x1A0C0 from base), not a static IAT entry. Binary has no real native prologues; .text is CIL bytecode."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "0A 14 EC 4A 55 8B EC E8 BB 21 00 00 83 F8 01 74 20",
+          "hit_count": 0,
+          "semantic_interpretation": "Nonsensical x86 prefix bytes (0A 14 EC = 'or dl,[esp-0x14]'; 4A = 'dec edx') followed by function prologue and cmp eax,1; jz +0x20 \u2014 leading bytes are CIL opcodes misread as x86; the cmp/jz would be a return-value gating check if the surrounding code were real",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "static/10_reporting_draft.md:14",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The analyst confirmed all such sequences with incoherent native-looking prefixes are CIL bytecode misinterpreted as x86. This 17-byte hallucination does not appear in the binary."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "00 40 67 D6 51 51 E8 5A 29 01 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Incoherent x86 bytes (add [eax+0x67],al; D6=undefined; push ecx; push ecx; call rel32) \u2014 almost certainly a CIL disassembly artifact with no coherent evasion semantics",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "static/10_reporting_draft.md:14",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Incoherent x86 that decodes CIL bytes. Undefined opcode 0xD6 further confirms this is not real native code. Analyst confirmed all such sequences are CIL misinterpretation artifacts."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v0_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern_a",
+          "raw_bytes": "56 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Malformed YARA rule using regex delimiters (/ /) instead of hex delimiters ({ }) \u2014 intended as push esi; call rel32 sequence but the regex syntax causes the rule to search for literal ASCII text rather than binary bytes, making it inoperative against PE content",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Pattern uses YARA regex syntax (/.../) with hex-dump notation \u2014 a fundamental syntax error for binary matching. Even if charitably reinterpreted as hex bytes, this .NET CIL binary has no matching sequence."
+        },
+        {
+          "pattern_id": "pattern_b",
+          "raw_bytes": "51 51 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Malformed YARA regex pattern \u2014 intended as push ecx; push ecx; call rel32 but regex delimiters make this ineffective for binary PE matching",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same regex-syntax defect as pattern_a. Zero hits in binary regardless of interpretation."
+        },
+        {
+          "pattern_id": "pattern_c",
+          "raw_bytes": "8D 45 ?? 50 FF 15 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Malformed YARA regex pattern \u2014 intended as lea eax,[ebp+X]; push eax; indirect IAT call (address-of-local passed to Win32 API), but regex syntax makes it inoperative",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Regex-syntax defect renders the pattern inoperative. Binary also has no static IAT entries beyond _CorExeMain, so even a correctly formed wildcard pattern for FF 15 would find no standard Win32 API dispatch sequences."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern_call_getcmd",
+          "raw_bytes": "FF 15 BC A0 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call through 0x0041A0BC, labeled by model as GetCommandLineA IAT slot \u2014 address lies inside .text (CIL region at offset 0x1A0BC from image base), not in any import directory",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Binary has only one static IAT entry (_CorExeMain). The address 0x0041A0BC is inside the .text section (CIL bytecode), not an import table entry. GetCommandLineA is not imported by this .NET binary."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 15 C0 A0 41 00 E8 47 00 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call to 0x0041A0C0 (labeled GetStartupInfoA) followed by near call +0x47 \u2014 described as environment-check sequence; address inside .text CIL region",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. 0x0041A0C0 is not a static IAT entry. The binary resolves APIs dynamically at runtime; the specific 11-byte sequence does not appear in the on-disk CIL image."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 44 A2 41 00 51 51 E8 5A 29 01 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call to 0x0041A244 (labeled GetModuleHandleA for hook detection) followed by push ecx; push ecx; call rel32 \u2014 if real, would pass a module name for integrity/hook check; plausibly anti-debug",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. 0x0041A244 is inside .text (CIL), not an IAT entry. Binary cannot contain a static GetModuleHandleA dispatch at this address."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 6A 00 00 00 FF 15 28 A2 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Near call +0x6A followed by indirect call to 0x0041A228 (labeled ExitProcess) \u2014 described as conditional exit decision; 0x0041A228 is inside .text CIL region",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. 0x0041A228 is inside the .text CIL region. The specific call displacement 0x6A followed by this indirect-call encoding does not appear in the binary."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern_call_getcommandlinea",
+          "raw_bytes": "FF 15 BC A0 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call to 0x0041A0BC labeled GetCommandLineA \u2014 same 6-byte sequence as qwen3_v1 pattern_call_getcmd; address inside .text CIL region",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Identical to qwen3_v1 pattern. Single static IAT entry (_CorExeMain) rules out any standard Win32 API dispatch at this address."
+        },
+        {
+          "pattern_id": "pattern_call_getstartupinfoa",
+          "raw_bytes": "FF 15 C0 A0 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call to 0x0041A0C0 labeled GetStartupInfoA \u2014 address inside .text CIL region at offset 0x1A0C0 from image base",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Same root cause as all other FF 15 patterns: no static Win32 API imports beyond _CorExeMain; address is inside CIL bytecode region."
+        },
+        {
+          "pattern_id": "pattern_call_exitprocess",
+          "raw_bytes": "FF 15 28 A2 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call to 0x0041A228 labeled ExitProcess \u2014 address inside .text CIL region, not an import directory entry",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. ExitProcess is not statically imported by this .NET binary. The 6-byte sequence does not appear in the on-disk image."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sha256": "3b125dc1fd36bdf734ac83445795ec66bf7e826d86c536c6f0a54e435896ecfd",
+  "sample_assessment": {
+    "malware_family": "Packed .NET Staged Loader/Dropper (CIL-obfuscated; specific family unconfirmed \u2014 dynamic analysis not completed)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_sandbox: explicit analysis-tool string references (MBC B0013.001) and filesystem enumeration checks (T1083: file/directory existence) gate payload delivery",
+        "evidence": "static/05_behavior_hypotheses.md:27"
+      },
+      {
+        "evasion": "anti_debug: FS segment register access reading TEB/PEB fields (BeingDebugged / NtGlobalFlag) plus INT 1 single-step traps at FUN_004070a8 lines 1452 and 1538",
+        "evidence": "static/05_behavior_hypotheses.md:29"
+      },
+      {
+        "evasion": "timing_check: Sleep method token present in .NET #Strings heap (offset 6165), indicating timing-based sandbox evasion in managed code",
+        "evidence": "symbolic/06_hypothesis_verification.md:40"
+      },
+      {
+        "evasion": "opaque_predicate (CIL artifact, not real evasion): apparent opaque predicates and overlapping instructions in native disassembly are artefacts of CIL bytecode being decoded as x86; no genuine x86 opaque predicates confirmed",
+        "evidence": "static/10_reporting_draft.md:14"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  }
+}

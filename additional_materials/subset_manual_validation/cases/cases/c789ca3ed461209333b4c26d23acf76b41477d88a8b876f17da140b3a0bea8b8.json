@@ -1,0 +1,219 @@
+{
+  "sha256": "c789ca3ed461209333b4c26d23acf76b41477d88a8b876f17da140b3a0bea8b8",
+  "sample_assessment": {
+    "malware_family": "unknown PE32 backdoor/RAT with named-pipe IPC, TEAN encryption, packed (likely file-manipulation toolkit)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent)",
+        "evidence": "static/05_behavior_hypotheses.md:77 \u2014 IsDebuggerPresent in static IAT (0x00401154)"
+      },
+      {
+        "evasion": "timing_check (GetTickCount delta)",
+        "evidence": "static/05_behavior_hypotheses.md:78 \u2014 capa MBC B0001.032 GetTickCount timing delta at 0x00401104"
+      },
+      {
+        "evasion": "anti_debug (SEH manipulation)",
+        "evidence": "static/05_behavior_hypotheses.md:80 \u2014 YARA antidebug_antivm SEH_Save/SEH_Init/anti_dbg + SetUnhandledExceptionFilter"
+      },
+      {
+        "evasion": "anti_sandbox (decoy API block)",
+        "evidence": "symbolic/07_symbolic_report.md:132 \u2014 command 0x1D decoy block, 12 failing API calls"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "60 55 8B EC ?? ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "pushad + function prologue with wildcarded tail \u2014 typical packer/stub entry preamble",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits in the on-disk PE image; nothing to bypass."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "C1 E8 75 10 ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "shr eax, 0x75 + jne short \u2014 nonsensical immediate for shr; likely malformed signature",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The byte sequence does not decode to a coherent anti-VM primitive at any location."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "64 A1 30 00 ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "mov eax, fs:[0x30] \u2014 canonical PEB access used by many anti-debug/BeingDebugged checks",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Although the byte pattern would flag a classic PEB read, there are zero hits on disk \u2014 the sample does not use an inline fs:[0x30] construct (it relies on IAT IsDebuggerPresent instead)."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v0_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC E8 F7 25 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "MSVC hotpatch NOP (mov edi,edi) + standard prologue + relative call \u2014 generic function entry, not evasion-specific",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits in binary. Also the opcodes encode a plain prologue + call, unrelated to the reported antivm_* CAPE signatures."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 20 64 A1 30 00 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1 / je short / mov eax,fs:[0x30] \u2014 looks like comparing a flag and then reading PEB, plausibly BeingDebugged check",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The sample performs anti-debug via IAT IsDebuggerPresent, not via an inline fs:[30] read, so this signature does not exist on disk."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 FF 15 3C F1 42 00 50",
+          "hit_count": 0,
+          "semantic_interpretation": "push [ebp+8] / call [0x42F13C] / push eax \u2014 an indirect IAT call with a specific absolute address",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The hard-coded IAT slot 0x0042F13C does not exist in this binary (IAT sits around 0x00401000\u20130x004012xx). Zero hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1 / je short +0x12 / mov ecx,[ebp-8] \u2014 generic flag-compare-and-branch pattern",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Even if present this is a generic branch fragment not tied to an evasion primitive."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "64 A1 30 00 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "mov eax, fs:[0x30] \u2014 PEB pointer fetch, a standard anti-debug primitive",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Sample relies on IAT IsDebuggerPresent rather than an inline PEB read; the reported antivm_* CAPE signatures are not grounded in this sample's bytes."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B 40 68 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "mov eax,[eax+0x68] / mov eax,[ebp-4] \u2014 offset 0x68 off a struct could be PEB->NumberOfProcessors or ProcessHeap.Flags, but evidence is absent",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The 6-byte fragment is too short/generic to confidently call an evasion primitive even if it existed."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 F7 25 00 00 83 F8 01 74 20",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32(+0x25F7) / cmp eax,1 / je short \u2014 function-call followed by flag compare/branch, possibly the return site of an anti-debug helper but rel32 is sample-specific",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 92,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk. The hard-coded rel32 displacement does not line up with any call site in this binary."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "call dword ptr [imm32] \u2014 generic indirect IAT call. Matches every IAT-imported API invocation in the binary, including LoadLibraryW, GetVolumeInformationW, ReadConsoleOutputCharacterW, CopyFileExA, OpenMutexW, FindNextFileW, etc.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x00402D10: call dword ptr [0x401000]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:77",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The 6-byte signature matches all 64 IAT calls in the .text section indiscriminately \u2014 LoadLibraryW, GetVolumeInformationW, CopyFileExA, OpenMutexW, FindNextFileW, LocalFree, EnumSystemCodePagesA, etc. Skipping every IAT call would break normal execution rather than bypass a specific evasion check; this is pure control-flow perturbation, not an anti-VM/anti-debug gate."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 E8 0B 00 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "push [ebp+8] / call rel32(+0x0B) \u2014 pass first arg and call very nearby helper; generic thunk",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The short rel32 (+0x0B) thunk pattern does not occur in the sample; not anti-VM-specific even hypothetically."
+        }
+      ]
+    }
+  ]
+}

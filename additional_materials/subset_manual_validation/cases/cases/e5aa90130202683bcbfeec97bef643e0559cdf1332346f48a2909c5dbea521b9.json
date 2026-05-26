@@ -1,0 +1,175 @@
+{
+  "sha256": "e5aa90130202683bcbfeec97bef643e0559cdf1332346f48a2909c5dbea521b9",
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress wextract.exe (self-extracting dropper shell; payload in embedded CAB unknown)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (ruled out)",
+        "evidence": "symbolic/06_hypothesis_verification.md:81 \u2014 SEH_Save/SEH_Init YARA hits confirmed to be standard MSVC _SEH_prolog4, not intentional anti-debug"
+      },
+      {
+        "evasion": "process_check (ruled out)",
+        "evidence": "symbolic/06_hypothesis_verification.md:77 \u2014 no CreateToolhelp32Snapshot/Process32First/EnumProcesses/NtQuerySystemInformation imports"
+      },
+      {
+        "evasion": "timing_check (ruled out)",
+        "evidence": "symbolic/06_hypothesis_verification.md:78 \u2014 no RDTSC/GetTickCount timing loops"
+      },
+      {
+        "evasion": "anti_vm (ruled out)",
+        "evidence": "symbolic/06_hypothesis_verification.md:79 \u2014 no VMware/VBox/CPUID fingerprinting"
+      },
+      {
+        "evasion": "anti_sandbox (B0013.001 hypothesis, likely benign INSTANCECHECK)",
+        "evidence": "static/05_behavior_hypotheses.md H5 \u2014 capa B0013.001 analysis tool discovery; analyst attributes it to legitimate IExpress INSTANCECHECK keyword"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 85 C0 74 12",
+          "hit_count": 3,
+          "semantic_interpretation": "Generic `call rel32 ; test eax,eax ; je +0x12` \u2014 a standard return-value null-check after a function call. At 0x00406175 the called function (0x40667f) is a character-search helper looking for character 0x5D (']'), part of the IExpress config-block parser \u2014 not an evasion probe.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00406175: call 0x40667f",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:81",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches a ubiquitous MSVC idiom (call + zero-test + short je). The three hit sites sit inside the IExpress config-block parser and a run-of-the-mill helper call; none correspond to an analyst-flagged evasion. Manual pipeline (symbolic/06_hypothesis_verification.md) explicitly ruled out anti-debug, anti-VM, timing, and process checks in this binary. Skipping these branches perturbs flow but bypasses no evasion."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic `call dword ptr [imm32]` \u2014 indirect IAT call. All 5 disassembled hits resolve to ordinary Win32 imports (msvcrt!_vsnprintf, kernel32!LoadLibraryA, kernel32!GetProcAddress, advapi32!AllocateAndInitializeSid, an advapi32 slot). No evasion-flavored API (IsDebuggerPresent, NtQueryInformationProcess, GetTickCount, CPUID wrapper, etc.) among them.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 96,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:77",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern is simply the x86 opcode for an IAT-indirect call and hits 64 distinct import call-sites \u2014 essentially every dynamic API call in the PE. Bypassing is therefore not bypassing an evasion, it is corrupting every API call. None of the visible targets are evasion APIs; analyst confirmed no anti-debug/VM/timing primitives exist."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "A1 88 85 F9 00 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Would be `mov eax,[0x00F98588]; test eax,eax; je rel32` \u2014 load from a specific global and null-check it. Not present in this image (the address 0x00F98588 is well outside this PE's mapped range).",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe reports 0 byte-exact hits in the on-disk image \u2014 nothing to skip."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic `test eax,eax ; je rel8` \u2014 post-call / post-API null-check. Visible hits follow ordinary APIs: _vsnprintf return, GetProcAddress return (0x00401835), AllocateAndInitializeSid return (0x0040185B), GetTokenInformation return (0x0040194A). All are routine success/failure branches in the IExpress installer body, not evasion gates.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 96,
+          "disasm_anchor": "0x0040194A: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:77",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The 7-byte signature is one of the most common x86 idioms and hits 64 places. Every inspected site follows a standard Win32 API and performs legitimate error handling; analyst's symbolic pass explicitly found no anti-debug/VM/timing checks. Skipping just destroys error handling."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 20,
+          "semantic_interpretation": "Generic `call rel32 ; test eax,eax ; je rel32` \u2014 direct internal call followed by far-jump null-check. Hits: 0x00401BCC (character-search inside config parser), 0x00402930 (internal helper before GetFileVersionInfoSizeA), 0x00402D15 (call to config-read helper FUN_0040468f), 0x00402F48/0x00402F5F (chained install-step success gates). These are IExpress extraction pipeline gates, not evasion checks.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00402D15: call 0x40468f",
+          "analyst_citation": "static/05_behavior_hypotheses.md:72",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Every hit sits at a legitimate internal function-return test within the IExpress install flow (config-read, version-info, extraction sequencing). The analyst's three-layer pipeline explicitly ruled out anti-analysis primitives in this sample, so no instruction matched by this signature can plausibly be an evasion check."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "50 E8 ?? ?? ?? ??",
+          "hit_count": 40,
+          "semantic_interpretation": "Generic `push eax ; call rel32` \u2014 pass EAX as argument to a near call. All hits shown push a local buffer pointer/handle into ordinary helpers (0x004072af memset-alike, string builders). Universal argument-passing plumbing.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x0040204F: push eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Signature is an elementary calling-convention idiom (single arg in EAX, then CALL) with 40 occurrences; absolutely nothing evasion-specific. Skipping would corrupt argument setup, not bypass any check."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "`test eax,eax ; je +0x12 ; push 0x5B` at 0x0040617A \u2014 the IExpress config-block parser testing the result of a character-search for ']' (0x5D, searched just above at 0x00406175) and, on failure, retrying with '[' (0x5B). This is bracket-tokenising of the text config section, not an anti-analysis probe.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md H1",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit lives in the RUNPROGRAM/POSTRUNPROGRAM config parser (the surrounding pushes of 0x5D/0x5B i.e. ']'/'[' give it away). No evasion semantics; analyst confirmed sample has no anti-debug/VM/timing logic."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Identical probe to v1/pattern1: generic `call dword ptr [imm32]` across every IAT-indirect call. Visible hits target _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid \u2014 all benign.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 96,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:77",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Blanket IAT-call opcode matching 64 sites; none of the resolved targets are evasion APIs. Skipping breaks every Win32 call in the PE, which is not an 'evasion bypass'."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Generic `test eax,eax ; je rel32` \u2014 long-form null-check branch. Sample hits: after OpenProcessToken at 0x004018F8, after an internal call at 0x0040257A, after internal helper at 0x00402935, after GetFileVersionInfoSizeA at 0x0040294D. The OpenProcessToken check is part of the documented SeShutdownPrivilege flow (H3 in hypotheses), which analyst attributes to legitimate IExpress reboot handling.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 94,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md H3",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is the long-form variant of a universal null-check idiom. Every inspected site is a routine success/failure branch following a benign API or internal helper; analyst pipeline ruled out anti-analysis primitives. No evasion gate to bypass."
+        }
+      ]
+    }
+  ]
+}

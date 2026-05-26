@@ -1,0 +1,167 @@
+{
+  "rules": [
+    {
+      "yar_file": "llama3.1_8b_v1_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; jz long; mov eax,[ebp+?] -- generic post-call result check followed by local-variable load. Zero occurrences in the binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern produced zero byte-exact hits in the on-disk image, so no code is bypassed."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32; add esp,imm; test eax,eax; jz long -- a cdecl call + stack cleanup + result check. Not present in the binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk; nothing to bypass."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8; pop edx; mov ecx,esi; call rel32; test eax,eax -- a fastcall-style helper with a small-integer character argument (0x2E '.', 0x5B '[', 0x5D ']'), clearly a path/character search routine (likely strchr/strrchr). The test just checks whether the character was found.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The constants being pushed (0x2E, 0x5B, 0x5D) are ASCII '.', '[' , ']', consistent with the IExpress filename/path parser scanning the command line rather than any anti-debug/anti-vm decision. Skipping it perturbs path parsing, not an evasion gate."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ??",
+          "hit_count": 64,
+          "semantic_interpretation": "test eax,eax; je short -- the most generic possible result-of-call-is-zero check. 64 hits across the .text section, covering post-API branches (OpenProcessToken, AllocateAndInitializeSid, GetProcAddress, GetTokenInformation, _vsnprintf, etc.).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401729: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:87",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "A 4-byte `test eax,eax; jz short` signature is a ubiquitous compiler idiom; 64 hits span unrelated functions (SID/token setup, vsnprintf wrappers, LoadLibrary+GetProcAddress). None of these sites guard an anti-debug/anti-vm decision -- they are IExpress privilege/escalation plumbing identified by the analyst as legitimate WExtract logic."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Bare `call rel32` -- every near-call in the binary. Completely non-discriminating.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 99,
+          "disasm_anchor": "0x004016A1: call 0x401781",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Matches any relative near-call; 64 hits include intra-module helper calls that have nothing to do with evasion. Skipping any of these breaks functionality arbitrarily, it does not bypass a guard."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Indirect call through absolute dword (IAT thunk): `call dword ptr [0x40a???]`. Every IAT call in the image matches.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 99,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "static/10_reporting_draft.md:126",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The hits cover LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, _vsnprintf, etc. -- all analyst-identified IExpress/CRT/privilege-setup calls, not evasion APIs. The analyst explicitly found no IsDebuggerPresent / NtQueryInformationProcess / CheckRemoteDebuggerPresent in the IAT (symbolic/06_hypothesis_verification.md:102). Skipping IAT thunks is pure control-flow perturbation."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? 8B 45 08",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax; je short; mov eax,[ebp+8] -- post-call zero test and then reload of the first stack argument. At 0x004070A9 the site is preceded by `call 0x407120` and followed by `sub eax,0x400000` (ImageBase) and another call to 0x407010 -- this looks like a PE-header lookup helper used in the exception/unwind path rather than an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 80,
+          "disasm_anchor": "0x004070A9: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:126",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The surrounding code subtracts ImageBase (0x400000) and walks PE directory entries (shr 0x1F / not / and 1 bit-trick), consistent with MSVC SEH/C++ RTTI/exception-filter plumbing that the analyst already flagged as CRT boilerplate, not intentional anti-debug. Skipping the je does not bypass any evasion gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax; jz rel32 -- the long-displacement variant of the generic result-is-zero check. 36 hits across diverse helpers (OpenProcessToken, GetFileVersionInfoSizeA, GlobalAlloc, strchr-style loops).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:93",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits land on post-OpenProcessToken, post-GetFileVersionInfoSizeA, post-GlobalAlloc, etc. -- all part of the IExpress privilege-escalation / version-info / allocation plumbing the analyst mapped to H3 (SeShutdownPrivilege) and H1 (IExpress resource handling). None implement anti-debug/anti-vm logic; the pattern is compiler-generated error-check idiom."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "03 C1 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "add eax,ecx; call rel32 -- a pointer/offset-add followed by a near-call. Not present in the binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits on disk; nothing to bypass."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress / WExtract self-extracting cabinet (wextract.pdb) -- benign SFX runtime; maliciousness depends on embedded cabinet payload",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (SEH_Save / SEH_Init YARA match -- assessed as MSVC CRT boilerplate, NOT intentional anti-debug)",
+        "evidence": "static/05_behavior_hypotheses.md:87; static/10_reporting_draft.md:126; symbolic/06_hypothesis_verification.md:102 -- no IsDebuggerPresent/NtQueryInformationProcess/CheckRemoteDebuggerPresent present."
+      },
+      {
+        "evasion": "process_check (reference analysis-tool strings per capa -- manual audit found none in .data/.rsrc)",
+        "evidence": "static/05_behavior_hypotheses.md:93; symbolic/06_hypothesis_verification.md:98 -- no OllyDbg/x64dbg/Wireshark/Procmon/VBox/VMware/Sandboxie/Fiddler strings."
+      },
+      {
+        "evasion": "anti_vm (rule-matched but refuted -- no VM-vendor strings found)",
+        "evidence": "symbolic/06_hypothesis_verification.md:98"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "b4cc625355121fafbe3283533eb93c1dfda28ee3c09caa1fabe777638896ca74"
+}

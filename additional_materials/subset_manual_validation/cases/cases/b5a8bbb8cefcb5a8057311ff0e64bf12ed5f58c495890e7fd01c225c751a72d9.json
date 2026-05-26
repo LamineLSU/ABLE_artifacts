@@ -1,0 +1,79 @@
+{
+  "sha256": "b5a8bbb8cefcb5a8057311ff0e64bf12ed5f58c495890e7fd01c225c751a72d9",
+  "sample_assessment": {
+    "malware_family": "shellcode_dropper_unknown",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "timing_check",
+        "evidence": "static/05_behavior_hypotheses.md:58: 18M-iteration stall loops calling GetGeoInfoW/GetSystemDefaultLangID/GetLastError per pass; static/10_reporting_draft.md:165"
+      },
+      {
+        "evasion": "opaque_predicate",
+        "evidence": "static/05_behavior_hypotheses.md:27: two unreachable `if (DAT_02c495dc == 0x16)` / `== 0xc` blocks in FUN_00402f08:L84-100; symbolic/07_symbolic_report.md:245 (6 opaque predicates all verified unreachable)"
+      },
+      {
+        "evasion": "anti_debug",
+        "evidence": "static/05_behavior_hypotheses.md:31: IsDebuggerPresent import; YARA anti_dbg/SEH_Save/SEH_Init matches (static/10_reporting_draft.md:73)"
+      },
+      {
+        "evasion": "anti_sandbox",
+        "evidence": "symbolic/06_hypothesis_verification.md:82: FUN_00402e44 counter-based anti-sandbox trigger (near-no-op)"
+      },
+      {
+        "evasion": "stack_string_obfuscation",
+        "evidence": "static/05_behavior_hypotheses.md: 56 stack constants in FUN_00402f08:L126-199 (capa MBC B0032.017/B0032.020, T1027.005)"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v1_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8C8FFFF ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Intended to match a CALL rel32 with displacement 0x??FFFFC8 (near-backward call), but the pattern token `E8C8FFFF` lacks inter-byte whitespace, so the probe parser rejects it as a malformed token and produces zero masked-scan hits on the binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The byte-pattern body contains `E8C8FFFF` as a single 8-character token which neither equals `??` nor has length 2; the probe's parse_yar_patterns returns [] and no hits/disassembly were emitted in the evidence block. Even if reformatted as `E8 C8 FF FF ??`, this is semantically a generic CALL rel32 with partial wildcard \u2014 not an evasion-specific sequence \u2014 but as written it does not match anywhere."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "75 0C ?? ???? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Apparently intended to match `JNZ +0x0C` followed by an unknown byte, two wildcard bytes, and `MOV EAX, [EBP+imm8]` \u2014 a generic short-branch + local-variable read sequence. The `????` token is not valid YARA hex-string syntax under the probe's tokenizer and causes the whole pattern list to be discarded.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The token `????` has length 4 and is neither `??` nor a 2-hex-digit byte; the parser treats it as unsupported and bails. No hits are produced. Semantically, `75 0C ... 8B 45 ??` is merely a short conditional jump plus a stack-frame read \u2014 generic MSVC compiler plumbing, not an evasion primitive."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Attempts to match `PUSH imm8; POP EDX; MOV ECX, ESI; CALL rel32(partial)` \u2014 a thiscall-style setup where the first argument is a small immediate loaded via push/pop into EDX and ECX is the `this` pointer. This is a generic C++ member-call prologue, not an evasion check.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 85,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Although this individual pattern is well-formed, the probe's parser returns an empty list when any sibling pattern (pattern0/pattern1) is malformed, so no hits were produced for this rule as a whole. The evidence block contains no hit data or mentions. Additionally, `6A imm8 5A 8B CE E8` is classic C++ thiscall idiom unrelated to any documented anti-debug/anti-vm/timing check in this sample \u2014 the analyst-documented evasions live in FUN_00402f08 as API-driven timing loops and opaque predicates, none of which match this byte shape."
+        }
+      ]
+    }
+  ]
+}

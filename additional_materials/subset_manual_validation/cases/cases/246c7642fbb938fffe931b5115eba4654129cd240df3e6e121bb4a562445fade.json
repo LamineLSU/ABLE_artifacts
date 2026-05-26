@@ -1,0 +1,179 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v0_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 75 08 E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "push dword ptr [ebp+8] followed by call rel32 \u2014 classic argument-forwarding thunk used by MSVC CRT wrappers. No evasion semantics; just passes the first stack arg into another function.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x004039A8: push dword ptr [ebp + 8]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 hits spread over MSVC CRT wrapper thunks (e.g., 0x403A8E forwarding to 0x4039E8). Neither the analyst's anti-debug (IsDebuggerPresent) nor timing-loop hypotheses sit on this byte sequence; skipping this instruction would only corrupt a forwarded argument."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 FF 15 ?? ?? ?? ??",
+          "hit_count": 8,
+          "semantic_interpretation": "push [ebp+8] then indirect IAT call \u2014 wraps KERNEL32 imports such as GetModuleHandleW, ExitProcess, InitializeCriticalSectionAndSpinCount. Generic stdcall forwarding to imports, not an evasion gate.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00403ED7: call dword ptr [0x40102c]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 5 visible hits invoke benign CRT plumbing imports (GetModuleHandleW, ExitProcess, InitializeCriticalSectionAndSpinCount, GetCurrentThreadId). None correspond to the anti-debug IsDebuggerPresent or the CPU-burn loops the analyst flagged."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "push ebp; mov ebp, esp; push [ebp+8] \u2014 canonical MSVC function prologue with first-arg load. Pure frame setup plumbing.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00403F48: push ebp",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Only 2 hits and both land squarely on MSVC 'mov edi, edi' hot-patch function entries (0x403F48, 0x407C03). Skipping a prologue breaks the frame rather than bypassing a check."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [],
+      "rule_verdict": "UNCONFIRMED"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 59 FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "call rel32; pop ecx; push [ebp+8] \u2014 cdecl cleanup followed by forwarding of first arg. Pure calling-convention plumbing.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00403F4E: call 0x403f1b",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Both hits (0x403F4E, 0x40413C) appear inside CRT exit/termination helpers, not evasion logic. No timing, no PEB read, no anti-debug test touches these bytes."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "59 FF 15 ?? ?? ?? ??",
+          "hit_count": 3,
+          "semantic_interpretation": "pop ecx; call [IAT] \u2014 cdecl stack cleanup then IAT call (GetCommandLineA, GetCurrentThreadId). No evasion gate.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004042CD: call dword ptr [0x4010bc]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Imports targeted (GetCommandLineA, GetCurrentThreadId) are CRT startup/TLS plumbing; analyst never identified these as evasion sites."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B FF 55 8B EC FF 75 ??",
+          "hit_count": 3,
+          "semantic_interpretation": "mov edi, edi; push ebp; mov ebp, esp; push [ebp+X] \u2014 MSVC hotpatch-aware function prologue with first-arg load. Structural, not evasive.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00403F46: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The 8B FF (mov edi,edi) + 55 8B EC prologue is the textbook Windows hotpatch pad emitted by MSVC on every stdcall function; none of the three hits map to the anti-debug or timing checks the analyst documented."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "MSVC hotpatch pad plus cdecl prologue loading first argument. Compiler-emitted plumbing, not an evasion check.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00403F46: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits at 0x403F46 and 0x407C01 are standard MSVC function entries. Analyst's anti-debug / timing hypotheses attach to IsDebuggerPresent and CPU-burn loops, not to prologues."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Bare relative CALL \u2014 most generic possible x86 opcode pattern. Matches 64 locations including PE header fragments (RVA None/0x3C). No semantic coupling to any evasion.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x004010AC: add al, ch",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "One hit lies at file offset 0x3C inside the DOS/PE header (not executable), and the remainder decode as arbitrary calls/FPU bytes. This matches every CALL in the image \u2014 it cannot be specifically bypassing IsDebuggerPresent or the sandbox-burn loops."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Indirect absolute CALL \u2014 the standard encoding for every IAT call in the binary (LoadLibraryA, FindNextFileW, GetFileAttributesA, Sleep, etc.).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x00402ADA: call dword ptr [0x401070]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern matches every IAT import call \u2014 including legitimate payload-staging calls (LoadLibraryA), not just evasion gates. Skipping these wholesale would break the program rather than bypass a specific anti-analysis check. It happens to overlap the analyst's H1 loader calls but is not targeted at any evasion."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "shellcode_loader_obfuscated (auto-generated/crypter-built stage-1 loader)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug",
+        "evidence": "static/05_behavior_hypotheses.md:86-91 \u2014 IsDebuggerPresent imported at 0x004010f8 and string at 0x004131b6; H8 flags potential anti-debug check"
+      },
+      {
+        "evasion": "timing_check",
+        "evidence": "static/05_behavior_hypotheses.md:40-41 \u2014 hypothesizes timing-based anti-debug via RDTSC/GetTickCount inside CPU-burn loops"
+      },
+      {
+        "evasion": "anti_sandbox",
+        "evidence": "H3: CPU-burn delay loops iterating ~42M times via LCMapStringA/GetGeoInfoW/GetLastError to exhaust sandbox timeouts"
+      },
+      {
+        "evasion": "dead_code_injection",
+        "evidence": "H2: dead branches gated on DAT_02c463bc values (0x16, 0xc, 0x1833b) calling NULL-param APIs and junk CVCV strings"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "246c7642fbb938fffe931b5115eba4654129cd240df3e6e121bb4a562445fade"
+}

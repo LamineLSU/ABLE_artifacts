@@ -1,0 +1,119 @@
+{
+  "rules": [
+    {
+      "iteration": 2,
+      "model": "qwen3_latest",
+      "yar_file": "qwen3_latest_v1_iter2.yar",
+      "prompt_version": "v1",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax, eax; je rel8; push 0x5b ('[') - result-check branch inside a character-scan loop that also pushes 0x5d (']'). Calls a small helper (FUN_0x40667f) twice looking for '[' and ']' in a string buffer (IExpress INF config parsing).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The test/je pair merely dispatches between the '[' and ']' branches of a string-scanning routine used by the IExpress config reader (FUN_00403ba2 / FUN_0040468f). Skipping this branch would not bypass any evasion check; it would just misroute character parsing. No timing, PEB, API-based evasion present."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic indirect call through IAT (call dword ptr [imm32]). Matches every single import-table-dispatched call in the binary: _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, OpenProcessToken, GetFileVersionInfoSizeA, GlobalAlloc, etc.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "symbolic/02_symbolic_execution.md:37",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is far too generic \u2014 with only 2 fixed opcode bytes and 4 wildcards it matches every IAT-dispatched call in the PE (64 hits, covering every imported API regardless of semantics). Skipping these instructions would just break normal imported-API calls such as _vsnprintf, LoadLibraryA, GetProcAddress, and AllocateAndInitializeSid, not an evasion check. The 0x40182c hit is CheckTokenMembership admin detection, which the analyst found, but that is a privilege-decision branch, not an evasion gate."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B CE E8 25 05 00 00",
+          "hit_count": 1,
+          "semantic_interpretation": "mov ecx, esi; call 0x40667f \u2014 one iteration of the same char-scan loop (pre-pushes 0x5b='['). The call is a string-search helper, not a syscall/API, and the post-call test/je dispatches between the '[' / ']' match cases.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x00406153: mov ecx, esi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same IExpress config-string parsing context as pattern0, a few instructions earlier. The called routine at 0x40667f is an in-binary helper, not an anti-debug/anti-VM probe. Perturbing this call only disrupts INF-key tokenization."
+        }
+      ]
+    },
+    {
+      "iteration": 1,
+      "model": "qwen3_latest",
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "prompt_version": "v2",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax, eax; je rel32 \u2014 generic zero/error check on API or helper return values. Hit sites sit right after OpenProcessToken (0x4018F8), GetFileVersionInfoSizeA (0x40294D), GlobalAlloc/GlobalLock result checks, and a helper call at 0x402935. No PEB/BeingDebugged, NtQuery*, GetTickCount, or VM-artifact comparisons.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:108",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Every hit is a standard post-API success check: OpenProcessToken + GetTokenInformation for the admin-detection path (analyst-documented as privilege-check, not evasion), GetFileVersionInfoSizeA/GlobalAlloc error paths, etc. None read debugger flags, sandbox artifacts, or timing counters. 36 hits across the whole .text are simply all the `if(api()==0) goto fail` idioms of MSVC-generated code. Skipping them breaks ordinary error handling, not any evasion."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 25 05 00 00 8B CE",
+          "hit_count": 0,
+          "semantic_interpretation": "Relative call with a specific displacement followed by mov ecx, esi \u2014 not present in the on-disk image.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits: the byte sequence does not occur in the PE, so no evasion can be bypassed by skipping it."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Same wildcard-heavy generic IAT-dispatch pattern as rule 1 pattern1. Hits cover every import-table call in the binary including msvcrt!_vsnprintf, KERNEL32!LoadLibraryA, KERNEL32!GetProcAddress, ADVAPI32!AllocateAndInitializeSid, etc.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:71",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is a generic `call [imm32]` opcode with a wildcarded operand; it matches every indirect import call, which is 64 sites here. Skipping them nukes normal API invocation (LoadLibraryA, GetProcAddress, string helpers, version info lookup). None of these sites are evasion-specific \u2014 they are the entire IAT-call population of the binary. The analyst-reported admin detection at 0x40182c is a privilege-tier check for ADMQCMD/USRQCMD branching, not a sandbox gate."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress SFX dropper (wextract.exe variant / cabinet-based installer)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (SEH-based)",
+        "evidence": "static/05_behavior_hypotheses.md:101 \u2014 YARA antidebug_antivm SEH_Save/SEH_Init fired on __SEH_prolog4/__SEH_epilog4 in FUN_00405c9e and entry; noted as compiler-generated MSVC /GS."
+      },
+      {
+        "evasion": "process_check (analysis tool string reference)",
+        "evidence": "static/10_reporting_draft.md:130 \u2014 Capa MBC B0013.001 'reference analysis tools strings'; source not localized and no CreateToolhelp32Snapshot/EnumProcesses found (symbolic/06_hypothesis_verification.md:97)."
+      },
+      {
+        "evasion": "timing check (discounted)",
+        "evidence": "symbolic/07_symbolic_report.md:49 \u2014 GetTickCount/QueryPerformanceCounter/GetSystemTimeAsFileTime only referenced inside __security_init_cookie stack-cookie init, not used as an evasion."
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "931d72ff6bc6ddd93a40d71444a30ba7ea938b51092b8a74050ce89b630633de"
+}

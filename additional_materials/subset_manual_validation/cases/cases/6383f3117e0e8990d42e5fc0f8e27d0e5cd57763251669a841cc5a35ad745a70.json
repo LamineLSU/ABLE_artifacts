@@ -1,0 +1,67 @@
+{
+  "rules": [
+    {
+      "iteration": 1,
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "yar_file": "qwen3_latest_v3_iter1.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? 8B 45 ??",
+          "hit_count": 3,
+          "semantic_interpretation": "Generic `test eax, eax; jz rel8; mov eax, [ebp+disp8]` sequence - a return-value check after an API/function call. At 0x00404F80 it follows a Cabinet.dll IAT call (ordinal_21, decompression); at 0x00406985 it follows GetDiskFreeSpaceA; at 0x004070A9 it follows a local call. All three are standard success/failure branches in the IExpress SFX runtime, not evasion-specific.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00404F80: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Three hit sites map to error-handling branches after legitimate wextract API calls (Cabinet decompression, GetDiskFreeSpaceA, internal helper). None read PEB/TEB, timing sources, or anti-analysis artifacts. Analyst report explicitly notes `no NtQueryInformationProcess, no CPUID, no timing checks visible`; skipping these jz's would only mis-handle legitimate API failures, not bypass an evasion."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 20,
+          "semantic_interpretation": "Generic `call rel32; test eax, eax; jz rel32` idiom - the canonical MSVC return-value test. Samples shown hit wextract internal helpers (tokenizer at 0x4066c8, orchestrator dispatcher at 0x403a3f/0x4051e5/0x405164/0x4055a0, CAB section reader at 0x40468f). Each is a legitimate success/failure fork in the SFX installer's control flow.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00402F4D: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Twenty hits across the binary, all following ordinary CALL instructions to internal wextract helpers (config-key reader FUN_0040468f, orchestrator FUN_00403ba2 chain). No adjacent anti-debug API (IsDebuggerPresent, NtQueryInformationProcess), no timing source (rdtsc/GetTickCount), no VM artifact string. The pattern is a compiler idiom; no evasion is being gated. Analyst's symbolic report corroborates absence of timing/anti-debug checks."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B 4D ?? FF 15 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern would match `mov ecx, [ebp+disp8]; call dword ptr [IAT]` - a this-pointer-style indirect IAT call. No occurrences in the binary.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact matches in the on-disk PE image; nothing to bypass."
+        }
+      ]
+    }
+  ],
+  "sha256": "6383f3117e0e8990d42e5fc0f8e27d0e5cd57763251669a841cc5a35ad745a70",
+  "sample_assessment": {
+    "malware_family": "IExpress/WExtract SFX installer (wextract.pdb wrapper; embedded ~1MB CAB payload; benign wrapper, payload not extracted)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_sandbox (environment spoofing / IE8WIN7 workstation name patch attributed to embedded payload)",
+        "evidence": "symbolic/07_symbolic_report.md:76 and symbolic/06_hypothesis_verification.md:106"
+      },
+      {
+        "evasion": "timing_check (explicitly reported as absent - no rdtsc/GetTickCount anti-analysis in reachable code)",
+        "evidence": "symbolic/06_hypothesis_verification.md:102"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  }
+}

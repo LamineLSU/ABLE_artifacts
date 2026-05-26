@@ -1,0 +1,115 @@
+{
+  "sha256": "e4c09d0bb0e60ba3ea57069423f27f8e45cb13c863352a78aabaae58fcf645b2",
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress SFX (wextract.exe) \u2014 benign installer framework; sample not conclusively malicious (embedded Cabinet unextracted)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (YARA SEH_Save/SEH_Init flagged; analyst ultimately classified as false positive \u2014 standard MSVC SEH prolog/epilog)",
+        "evidence": "static/05_behavior_hypotheses.md:91; symbolic/06_hypothesis_verification.md:99"
+      },
+      {
+        "evasion": "timing_check (LOCK/UNLOCK spinloop hypothesized as possible debugger-timing probe; analyst concluded it is legitimate singleton enforcement via InterlockedExchange)",
+        "evidence": "static/05_behavior_hypotheses.md:94; symbolic/06_hypothesis_verification.md:96"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic test eax,eax / je rel32 / mov eax, [ebp+?] sequence \u2014 would match countless MSVC compare-and-branch locations but matched none after wildcard expansion in this image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits \u2014 byte pattern not present in binary; cannot bypass anything."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic `call rel32 ; add esp,imm8 ; test eax,eax ; je rel32` \u2014 standard cdecl call-and-check plumbing.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits \u2014 pattern absent."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "`push imm8 ; pop edx ; mov ecx, esi ; call sub ; test eax,eax` \u2014 edx loaded with a small character literal ('.', '[', ']', '\\') then a helper (strchr-like char-find in a string object at esi) is invoked and its result tested. This is IExpress path/argument parsing, not an evasion check. Hits at 0x401BC7/0x401D73 push '.' (0x2e) and then CompareStringA against canonical flag strings; hits at 0x406150..0x406170 push '[' (0x5b) / ']' (0x5d) for bracket-delimited token parsing.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "static/10_reporting_draft.md:174",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Disassembly shows string/character search helpers used by the IExpress command-line parser (FUN_00405c9e) and bracket-token handler. The analyst's symbolic verification (symbolic/06_hypothesis_verification.md:99) explicitly concludes no active anti-debug/anti-VM is present; these call-and-test sequences are standard MSVC string-parse plumbing. Skipping them only perturbs flag-parse control flow and would not unlock any gated evasive payload."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? 05 00 00 85 C0 74 12",
+          "hit_count": 2,
+          "semantic_interpretation": "`call rel32(~+0x500) ; test eax,eax ; je +0x12` \u2014 call to a short-range helper (same function, same basic-block cluster) followed by zero-test and short forward branch. The hit at 0x00406155 is inside misaligned/data-flow bytes (probe disasm shows retf/sal spurious decoding); the hit at 0x00406175 decodes cleanly as call 0x40667f (a char-search helper) and is part of the bracket-token parser (push 0x5d '[' then search, test, skip).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x00406175: call 0x40667f",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:99",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The call target is the same character-search helper used for IExpress string parsing. No PEB access, timing instruction, IsDebuggerPresent / NtQueryInformationProcess, or VM-artifact check is present in the 48-byte window. Analyst concluded no active anti-analysis code exists; skipping would only alter string-parse flow."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? FA FF FF 85 C0 0F 84 ??",
+          "hit_count": 1,
+          "semantic_interpretation": "`call rel32 (~ -0x600) ; test eax,eax ; je rel32` \u2014 backward call followed by zero-check and conditional jump. At 0x0040619E the call targets 0x405c17, immediately after bracket-token parsing finishes (same parser context shown above). It is a generic post-call result check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 82,
+          "disasm_anchor": "0x0040619E: call 0x405c17",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:99",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit inside the IExpress command/config parser; callee is internal (not an anti-debug / anti-VM API, not RDTSC, not an IAT call to timing/process-info functions). Matches generic `test eax,eax ; jz` compiler idiom, which the analyst flagged as false-positive-prone for SEH/antidebug_antivm YARA hits. Skipping perturbs parser flow only."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? FA FF FF 85 C0 74 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Same shape as pattern1 but with a short-form je \u2014 generic call/test/jz idiom.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk; pattern cannot bypass any check."
+        }
+      ]
+    }
+  ]
+}

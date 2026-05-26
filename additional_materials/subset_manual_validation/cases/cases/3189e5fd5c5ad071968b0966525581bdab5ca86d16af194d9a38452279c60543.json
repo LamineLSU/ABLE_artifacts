@@ -1,0 +1,111 @@
+{
+  "sha256": "3189e5fd5c5ad071968b0966525581bdab5ca86d16af194d9a38452279c60543",
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress (wextract.exe) - legitimate LOLBin stub",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "none documented - sample is benign MSVC IExpress stub with only standard /GS, CFG, SEH4 compiler mitigations",
+        "evidence": "symbolic/06_hypothesis_verification.md:75: All security features are standard MSVC compiler mitigations (/GS, /guard:cf, SEH4). No custom anti-debug or anti-analysis logic found"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v0_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; jz short ; mov ecx,esi ; call rel32 \u2014 generic null-check-then-call pattern",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk; the pattern does not exist in this binary."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Indirect CALL through IAT slot \u2014 the universal x86 MSVC API-call primitive. Hits resolve to _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, __guard_check_icall, GetFileVersionInfoSizeA, GlobalAlloc, etc. None are anti-analysis APIs.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]   [IAT: KERNEL32.dll!LoadLibraryA]",
+          "analyst_citation": "static/10_reporting_draft.md:197",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches every indirect IAT call (64 sites). Targets are standard IExpress/MSVC APIs, not anti-debug/anti-VM functions. Skipping these calls just breaks the installer's normal logic."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "je rel32 ; mov eax,[ebp-4] \u2014 generic branch followed by stack-cookie load",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits; pattern absent from the image."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax ; jz short ; push 0x5b \u2014 result-check of a helper (FUN_0040667f) that compares a character against ']' (0x5d) then against '[' (0x5b). Bracket/command-line tokenization inside wextract's argument handler, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:117",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Surrounding code pushes ASCII '[' (0x5b) and ']' (0x5d) into edx before calling 0x40667f \u2014 character search/tokenization of IExpress switches, not anti-analysis. Skipping jz merely corrupts argument parsing."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Indirect CALL through IAT slot \u2014 matches every API call in the PE. Destinations are msvcrt/KERNEL32/ADVAPI32/VERSION calls required by the installer.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]   [IAT: msvcrt.dll!_vsnprintf]",
+          "analyst_citation": "static/10_reporting_draft.md:197",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Universal IAT-call primitive. 64 matches span benign APIs (_vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, GetTokenInformation, GetFileVersionInfoSizeA, GlobalAlloc). No evasion target; skipping breaks normal execution."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax ; je rel32 \u2014 canonical MSVC success-check-then-branch. Instances follow OpenProcessToken, GetTokenInformation, GetFileVersionInfoSizeA, GlobalAlloc, GlobalLock, etc. \u2014 standard error handling, not evasion gates.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:75",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "36 hits; all are post-API success/failure branches in legitimate installer flow (token query, version info, global allocation). No timing/anti-debug/anti-VM semantics. Skipping would just bypass error-handling fallback paths."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,123 @@
+{
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v0_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; je rel32 ; mov eax,[ebp-4] \u2014 no hits on disk",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits in the PE image. Pattern cannot bypass anything because it does not exist in the binary."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 74 FA FF FF 85 C0 0F 84 33 FD FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32 ; test eax,eax ; je rel32 \u2014 no hits",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits; the specific relative offsets do not occur anywhere in the image."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 33 FD FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; je rel32 with a specific displacement \u2014 no hits",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "rule_verdict": "UNCONFIRMED",
+      "patterns": []
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 20,
+          "semantic_interpretation": "Generic MSVC error-check idiom: call <any> ; test eax,eax ; je rel32 \u2014 a bog-standard 'call a helper, bail out on zero/NULL return'. Inspected hit sites call FUN_004066c8 (path separator scan), FUN_00402773 (version-info helper preceding GetFileVersionInfoSizeA), FUN_0040468f (INF-key getter), FUN_004051e5 and FUN_00403a3f (IExpress orchestration helpers). None are time/date/PEB/IsDebuggerPresent/CPUID/RDTSC; all are generic IExpress control flow.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00402D15: call 0x40468f",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:118",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The analyst explicitly retracted the anti-VM/anti-debug hypothesis (H6) after CFG analysis: 'No VM detection code, timing checks, or debugger detection' (symbolic/06_hypothesis_verification.md:118). Every one of the 20 hits is the ubiquitous MSVC `call ; test eax,eax ; jz` error-handling idiom feeding IExpress wextract plumbing (CompareStringA dispatch, GetFileVersionInfoSizeA, CreateEventA, INF key lookup). Skipping these branches merely forces the zero-return error path; it does not unlock gated evasion-protected code."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 20,
+          "semantic_interpretation": "Identical pattern to pattern0 (duplicate signature within the same rule). Same 20 generic `call ; test eax,eax ; je rel32` sites in MSVC wextract code.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00401BCC: call 0x4066c8",
+          "analyst_citation": "static/10_reporting_draft.md:402",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Duplicate of pattern0; same verdict. Analyst notes YARA SEH matches are standard MSVC codegen, not anti-debug (static/10_reporting_draft.md:402). Skipping these jumps only perturbs IExpress installer error handling."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? 03 C1 85 C0 74 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32 ; add eax,ecx ; test eax,eax ; jz rel8 \u2014 no hits on disk",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Pattern does not occur in the binary and cannot represent a bypass."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress SFX dropper (wextract-based), family unknown pending cabinet extraction",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "none (analyst retracted anti-VM/anti-debug hypothesis)",
+        "evidence": "symbolic/06_hypothesis_verification.md:118 \u2014 angr CFG confirms MSVC __SEH_prolog4/__SEH_epilog4 frames; no VM detection, timing checks, or debugger detection"
+      },
+      {
+        "evasion": "SEH matches are MSVC codegen, not anti-debug",
+        "evidence": "static/10_reporting_draft.md:402"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "29e60baab55448478429cffbfee63eb72691ef13c9d85036ca329dd573a934e0"
+}

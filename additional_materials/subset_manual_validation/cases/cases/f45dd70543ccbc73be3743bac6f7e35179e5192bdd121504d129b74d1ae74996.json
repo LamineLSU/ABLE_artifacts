@@ -1,0 +1,167 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v0_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax followed by je rel32 - a generic API return value check idiom emitted by MSVC. Appears after OpenProcessToken, GetFileVersionInfoSizeA, GlobalAlloc, GlobalLock, internal calls, etc. None of these call sites implement an evasion gate; they are ordinary error-handling branches in WExtract dropper logic.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:117",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Analyst explicitly states 'No anti-debug or anti-VM API calls observed' and binary is genuine Microsoft WExtract stub. The 36 hits match generic MSVC-emitted return-value checks following non-evasion APIs (OpenProcessToken for SeShutdownPrivilege, version-info queries, allocations). Skipping these would just bypass normal error handling."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "50 FF 15 ?? ?? ?? ?? 53",
+          "hit_count": 1,
+          "semantic_interpretation": "push eax; call dword ptr [IAT:CloseHandle]; push ebx - benign handle cleanup immediately followed by ExitProcess. No evasion semantics.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004061F1: call dword ptr [0x40a088]",
+          "analyst_citation": "static/10_reporting_draft.md:199",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Only hit resolves to KERNEL32!CloseHandle prior to ExitProcess; this is cleanup epilogue for the WExtract stub, not an evasion check."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 E8 ?? ?? ?? ?? 59",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern not present on-disk.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits reported in evidence block."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax; je +18; push 0x5B - after a helper call returns, checks result then pushes ASCII '[' (0x5B) as next search character. Classic path/string tokenization in WExtract, not an evasion.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:117",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Context (paired pushes of '[' / ']' around calls to 0x40667f) indicates a string-scanning helper for bracketed substrings, consistent with WExtract config parsing. No evasion semantics."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 20,
+          "semantic_interpretation": "call rel32; test eax,eax; je rel32 - MSVC's standard 'check helper function return and branch on zero' idiom. Hits land on calls like 0x402773 (version-info helper), 0x40468f (FUN_0040468f config-key reader), 0x403a3f, 0x405164, etc. All part of WExtract config/extract flow.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00402935: test eax, eax",
+          "analyst_citation": "combined/combined_report.md:348",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "One hit (0x402D15) is even cited by the analyst as a call to FUN_0040468f reading EXTRACTOPT/PACKINSTSPACE config keys - an installer/config read, not an anti-analysis check. All 20 hits are generic helper-return branching."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic 6-byte indirect IAT call (call dword ptr [imm32]). Hits land on _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, CompareStringA, CreateEventA etc. - entirely routine Win32 API dispatches.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "static/10_reporting_draft.md:197",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches every indirect IAT call in the binary. Resolved targets are benign Win32 APIs used by WExtract (loader, string fmt, SID alloc). Skipping would just break API dispatch; this is not an evasion primitive."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 ?? ?? ?? ??",
+          "hit_count": 5,
+          "semantic_interpretation": "test eax,eax; je +18; <8 wildcard bytes>. Hits: 0x40230B (after GetSystemDirectoryA), 0x40615A/0x40617A (character-scan helpers pushing '[' / ']'), plus two misaligned disassembly overlaps. All routine WExtract logic.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040230B: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:116",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "GetSystemDirectoryA return check and bracket-scan helpers are not evasion. Analyst confirmed no anti-debug/VM in decompiled code."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Identical to v0/pattern0: generic test-eax-eax + je rel32 return-value branching after APIs/helpers. 36 hits spanning routine WExtract flow.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:199",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same analysis as v0/pattern0 - ubiquitous MSVC-emitted return check, not an evasion gate. Analyst found no anti-debug/VM logic."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic indirect IAT call. Same 64 sites as v2/pattern2 - benign Win32 API dispatch (LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, _vsnprintf, etc.).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "symbolic/07_symbolic_report.md:35",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Too generic to represent any specific evasion check; hits span the entire import table usage."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft WExtract (IExpress self-extracting archive) - likely repackaged dropper",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "none",
+        "evidence": "static/05_behavior_hypotheses.md:117: 'No anti-debug or anti-VM API calls observed in the three decompiled functions'"
+      },
+      {
+        "evasion": "privilege_adjust (SeShutdownPrivilege via OpenProcessToken/AdjustTokenPrivileges)",
+        "evidence": "static/05_behavior_hypotheses.md H4: imports OpenProcessToken, LookupPrivilegeValueA, AdjustTokenPrivileges for ExitWindowsEx reboot"
+      },
+      {
+        "evasion": "stealth_window (SHOWWINDOW=1 -> SW_HIDE) - configurable hidden execution",
+        "evidence": "static/05_behavior_hypotheses.md H5 lines 77-93 of FUN_00403ba2"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "f45dd70543ccbc73be3743bac6f7e35179e5192bdd121504d129b74d1ae74996"
+}

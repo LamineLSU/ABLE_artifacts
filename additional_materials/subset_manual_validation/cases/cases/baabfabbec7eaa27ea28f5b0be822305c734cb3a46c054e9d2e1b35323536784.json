@@ -1,0 +1,111 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v0_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax, eax / je +0x12 / push 0x5b \u2014 the call at 0x40667f preceding the hit is a byte-scanner (push 0x5d / push 0x5b) that searches a string for ']' and '[' respectively. The test/je is just a generic branch on the scanner return value, part of INF/token parsing, not any evasion primitive.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit sits inside a bracket-search sequence for INF parsing. No CPUID, no PEB read, no GetTickCount, no IsDebuggerPresent, no VM string referenced in this window. Skipping the je merely corrupts token parsing."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic x86 indirect IAT call encoding (`call dword ptr [imm32]`). The 5 sampled hits target msvcrt!_vsnprintf, KERNEL32!LoadLibraryA, KERNEL32!GetProcAddress, ADVAPI32!AllocateAndInitializeSid, and another import slot. None of these targeted imports are evasion APIs (no IsDebuggerPresent, NtQueryInformationProcess, GetTickCount, CPUID, etc.).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern matches every `call [IAT]` in the .text section (64 hits). It is a syntactic instruction-encoding match with no semantic specificity; it does not target any evasion import and would disable ordinary imported-API calls if skipped."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "0F 84 33 FD FF FF",
+          "hit_count": 1,
+          "semantic_interpretation": "je rel32 back to 0x405e83, taken after a preceding `sub ecx, edx` that measures a scanned string's length (classic inline strlen loop at 0x406141). The branch skips the subsequent `[`/`]` bracket-search when the string is empty. Pure parser short-circuit, unrelated to evasion.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040614A: je 0x405e83",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Branch is a length-zero guard for the INF/string parser inside FUN around 0x405e83-0x406190. Nothing in the window reads debug/VM artefacts; skipping the branch would only cause the parser to proceed with an empty buffer."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "Same site as rule1/pattern0 (0x40617A): test eax, eax followed by je into the bracket-search continuation. Return-value check on FUN_0040667f (char-scanner for '['), not an evasion probe.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Identical single hit inside INF bracket-parsing logic. No anti-analysis surface visible in the 64-byte window."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 33 FD FF FF 8B CE",
+          "hit_count": 0,
+          "semantic_interpretation": "10-byte literal that does not appear anywhere in the on-disk image.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor reports 0 hits for this literal sequence; nothing to bypass."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic `call dword ptr [imm32]` encoding; same over-broad IAT-call match as rule1/pattern1. Sampled imports are _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid \u2014 none are anti-debug/anti-VM primitives.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Matches every indirect IAT call in the binary; purely syntactic. Skipping these would break normal extractor functionality (LoadLibrary/GetProcAddress for advpack.dll::DoInfInstall in FUN_00403ba2) rather than bypass any evasion."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "wextract_iexpress_sfx",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_vm (Xen string reference \u2014 MEDIUM confidence, UNVERIFIED)",
+        "evidence": "static/05_behavior_hypotheses.md:56 H4 \u2014 capa MBC B0009 'Virtual Machine Detection: reference anti-VM strings targeting Xen'; static/10_reporting_draft.md:98 TF-6 Xen string at .rsrc offset 0x524983"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "baabfabbec7eaa27ea28f5b0be822305c734cb3a46c054e9d2e1b35323536784"
+}

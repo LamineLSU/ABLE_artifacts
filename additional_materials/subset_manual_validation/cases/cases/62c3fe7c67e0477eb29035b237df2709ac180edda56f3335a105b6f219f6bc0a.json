@@ -1,0 +1,207 @@
+{
+  "sha256": "62c3fe7c67e0477eb29035b237df2709ac180edda56f3335a105b6f219f6bc0a",
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress WExtract SFX installer (legitimate Microsoft tool / unknown embedded payload)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "SEH prologue/epilogue (__SEH_prolog4 / __SEH_epilog4) flagged by YARA SEH_Save/SEH_Init",
+        "evidence": "static/10_reporting_draft.md:154 - entry (0x00406a60) has __SEH_prolog4 / __SEH_epilog4 annotations"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic near CALL rel32. Matches every 5-byte direct call in .text. Hits include calls into utility routines (0x401781 string helper), the shutdown/token helper region, and MSVC runtime stubs. No evasion logic encoded in the instruction itself.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004016A1: call 0x401781",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "A 5-byte E8 call opcode with 4 wildcards is a trivial instruction shape, not an evasion primitive. None of the shown hits precede an anti-analysis check; they're ordinary subroutine dispatch (LoadLibraryA callers, string helpers, runtime glue)."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "74 ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic short conditional JE rel8. All shown hits have RVA=None and section=None -- they land in the DOS stub / MZ header / .rsrc raw data rather than the .text code stream. These are coincidental byte matches in non-code regions.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x00000010: je 0x32",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Disassembler dumps for all 5 shown hits start at file offsets inside the PE header / resource data where the 0x74 byte is not an instruction. Skipping these would not alter execution; the pattern is false-positive-heavy."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "0F 84 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic near JE rel32. Hits are the long-form conditional branches after IAT calls (OpenProcessToken, GetFileAttributesA, LocalAlloc). These are ordinary API error-path jumps, not evasion-gated branches.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x004018FA: je 0x4019c9",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0x4018FA je 0x4019c9 follows OpenProcessToken for the SeShutdownPrivilege path already documented by the analyst -- it's a routine Win32 success/failure branch, not a debugger/VM-presence check. Same for the GetFileAttributesA (0x401C07) and LocalAlloc (0x401C61) branches."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "53 FF 15 ?? ?? ?? ??",
+          "hit_count": 23,
+          "semantic_interpretation": "push ebx followed by indirect IAT call. Shown targets: msvcrt._vsnprintf, KERNEL32.LocalAlloc, KERNEL32.GetProcAddress, an indirect through [0x40a288]. All are normal installer runtime calls.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches any IAT call whose last stacked argument happens to be ebx. None of the resolved targets (_vsnprintf, LocalAlloc, GetProcAddress) are anti-analysis APIs; they are WExtract's ordinary I/O and allocation plumbing."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax ; je +0x12 ; push 0x5b ('['). Sits inside IExpress command-line parsing: prior call searched for ']' (0x5d), now scanning for '[' -- bracket-stripping around a /C: or similar flag, not an evasion predicate.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Surrounding code calls FUN_0040667f with ']' then '[' -- classic bracket trimming in the IExpress CLI parser. The test/je is an ordinary strchr-result null-check, not an evasion gate."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? E9 ?? ?? ?? ??",
+          "hit_count": 24,
+          "semantic_interpretation": "Direct near CALL immediately followed by direct near JMP -- generic 'call-then-goto-common-exit' pattern produced by MSVC when a tail of a basic block is merged. Hits at 0x402E48, 0x403372, 0x40568C, 0x405B16 all show a call into 0x4044b9/0x402390 followed by jmp to a shared return path.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 94,
+          "disasm_anchor": "0x00402E48: call 0x402390",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is compiler-shaped block-merge glue. None of the targets are anti-debug; 0x4044b9 is the error/logging helper invoked from multiple config-read branches. Skipping just redirects control within normal installer logic."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "50 FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "push eax ; call dword ptr [IAT]. Shown callees: OpenProcessToken, AllocateAndInitializeSid, GetFileAttributesA, GetPrivateProfileIntA, GetShortPathNameA. These are the IExpress token/INI/path helpers the analyst already catalogued.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 94,
+          "disasm_anchor": "0x004018F2: call dword ptr [0x40a014]",
+          "analyst_citation": "static/10_reporting_draft.md:154",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches the ubiquitous 'arg-in-eax + indirect IAT call' shape. Each resolved target is a benign Win32 API the installer legitimately needs (token privilege, SID build, profile lookup) -- no evasion semantics."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax ; je rel32. Generic Win32 success/failure branch. Hits decorate the OpenProcessToken result (0x4018F8), GetFileVersionInfoSizeA result (0x40294D), GlobalLock result, strchr-style helper results, etc.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is the single most common Win32 idiom ('if (!api()) goto err'). None of the surrounding calls are anti-analysis (they are token/version/allocation APIs used by the installer), so the branch encodes error handling, not evasion gating."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ??",
+          "hit_count": 33,
+          "semantic_interpretation": "mov ecx, esi ; call rel32 -- MSVC __thiscall with `this` in esi. Hits dispatch to 0x4043d0, 0x4066c8 (string helper), 0x40658a, etc., which are the string/path manipulation class methods used throughout WExtract.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x00401BCA: mov ecx, esi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern is a plain thiscall dispatch; callees here are string-manipulation helpers (e.g., 0x4066c8 called with edx=0x2e '.' to locate the extension dot). Not an evasion predicate."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8D 95 F0 FE FF FF",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax ; je 0x405e83 ; lea edx,[ebp-0x110]. Sits in the IExpress CLI bracket-trimming block (same function as v1/pattern1). The test checks a strchr result for ']'; the following lea loads a local path buffer pointer.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 86,
+          "disasm_anchor": "0x00406188: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Surrounding bytes (call 0x40667f with 0x5d/0x5b, followed by another call to 0x405c17) are IExpress parameter post-processing. The je simply jumps to an error/cleanup label; no debugger/VM check is present."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern not present on disk.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "_binary_probe reports 0 hits. Nothing to bypass."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Bare indirect near call through IAT. Every import call in the binary matches. Shown resolvings: _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "A 6-byte `call [mem]` opcode with 4 wildcards matches every single IAT call in the PE. No particular evasion import (IsDebuggerPresent, CheckRemoteDebuggerPresent, NtQueryInformationProcess, GetTickCount, etc.) is uniquely selected. Skipping would break the installer but does not disarm any evasion check."
+        }
+      ]
+    }
+  ]
+}

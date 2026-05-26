@@ -1,0 +1,158 @@
+{
+  "sha256": "922668b01595c1d07b544763225faa1947224ac2d78623793df433e688a1d533",
+  "sample_assessment": {
+    "malware_family": "packed dropper/loader with anti-analysis shield (TEA/XTEA constant present, IsDebuggerPresent + GetTickCount timing check, SEH anti-debug, named-pipe C2, file dropper, mutex guard, drive enumeration)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug",
+        "evidence": "static/05_behavior_hypotheses.md:30 - IsDebuggerPresent imported at 0x00401150 (capa T1129 / MBC B0001.032)"
+      },
+      {
+        "evasion": "timing_check",
+        "evidence": "static/10_reporting_draft.md:67 - GetTickCount (capa B0001.032) at 0x00401100; symbolic/07_symbolic_report.md:65 - Sub_40344b runs 116,852 GetTickCount-pair iterations"
+      },
+      {
+        "evasion": "SEH anti-debug",
+        "evidence": "static/05_behavior_hypotheses.md:32 - YARA SEH_Save + SEH_Init + anti_dbg pattern match"
+      },
+      {
+        "evasion": "integrity_check",
+        "evidence": "static/05_behavior_hypotheses.md:34 - Stack canary /GS at DAT_0042fd18 and __security_check_cookie"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "83 F8 01 75 74 12 C0 FF ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Would have been `cmp eax, 1 ; jne short +0x74 ; adc al, ...` \u2014 a generic post-call compare/branch, but the bytes do not appear in the image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hit)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on disk; no anchor to classify."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "64 A1 30 00 00 00 00 01 C1 E8 08 EA 08 A8 01 00 41 B9 30",
+          "hit_count": 0,
+          "semantic_interpretation": "Would be the canonical PEB fetch `mov eax, fs:[0x30]` + BeingDebugged byte test \u2014 a textbook anti-debug fingerprint \u2014 but this exact sequence is absent from the binary.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hit)",
+          "analyst_citation": "static/05_behavior_hypotheses.md:30",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Pattern targets PEB!BeingDebugged check, which the analyst found via the IsDebuggerPresent import rather than inline PEB reads; regardless, the byte pattern has 0 hits in this image."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC E8 F7 25 00 00 83 F8 01 74 20 64 A1 30 00 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Prologue + call + `cmp eax,1` + PEB fetch via fs:[0x30] \u2014 anti-debug shape, but absent from the binary.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hit)",
+          "analyst_citation": "static/05_behavior_hypotheses.md:30",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "0 hits; the underlying anti-debug behavior is documented by analyst but not through these exact bytes."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B FF 55 8B EC E8 F7 25 00 00 83 F8 01 74 20 64 A1 30 00 00 00 8B 40 68 C1 E8 08 A8 01",
+          "hit_count": 0,
+          "semantic_interpretation": "Extension of pattern0 adding `mov eax,[eax+0x68] ; shr eax,8 ; test al,1` \u2014 classic PEB!NtGlobalFlag FLG_HEAP_ENABLE_TAIL_CHECK anti-debug.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hit)",
+          "analyst_citation": "static/05_behavior_hypotheses.md:30",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "0 hits; canonical NtGlobalFlag check bytes are not present."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 FF 15 3C F1 42 00 50 FF 15 40 F1 42 00 FF 75 08 E8 0B 00 00 00 59 FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "Two indirect IAT calls to addresses inside `0x42F1xx` (not in the .text IAT range `0x401xxx`) \u2014 would target functions unrelated to this binary's IAT layout.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hit)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits; IAT addresses referenced don't match this sample's .text IAT base at 0x401000."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "MOSTLY_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 F8 01 74 20",
+          "hit_count": 0,
+          "semantic_interpretation": "`call rel32 ; cmp eax,1 ; je +0x20` \u2014 return-value compare to 1 (common IsDebuggerPresent==TRUE short-branch), but absent.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "(no hit)",
+          "analyst_citation": "static/05_behavior_hypotheses.md:30",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Although the anti-debug concept is documented, the specific byte sequence does not occur."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "C1 E8 08 A8 01 75 10",
+          "hit_count": 0,
+          "semantic_interpretation": "`shr eax,8 ; test al,1 ; jne +0x10` \u2014 classic NtGlobalFlag FLG_HEAP_ENABLE_TAIL_CHECK anti-debug fragment, absent from image.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hit)",
+          "analyst_citation": "static/05_behavior_hypotheses.md:30",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "0 hits; canonical NtGlobalFlag anti-debug bytes not present."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic x86 `call dword ptr [imm32]` \u2014 an indirect IAT call. 64 sites scattered across the entire .text; samples include LoadLibraryW, GetVolumeInformationW, ReadConsoleOutputCharacterW, CopyFileExA, OpenMutexA, FindNextFileW. These are ordinary IAT dispatches, not evasion logic; some (OpenMutexA at 0x402f10) correspond to the documented mutex check, but the byte pattern itself is just the call encoding.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00402F10: call dword ptr [0x401014]   [IAT: KERNEL32.dll!OpenMutexA]",
+          "analyst_citation": "combined/combined_report.md:435",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This pattern matches every `call [IAT]` in the binary \u2014 the encoding is architectural, not evasion-specific. Skipping any of them would merely disable an API call and perturb control flow, not bypass an evasion gate. The analyst references 0x402f10 as an OpenMutexA single-instance mutex check (a behavior marker, not an anti-analysis evasion)."
+        }
+      ]
+    }
+  ]
+}

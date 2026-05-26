@@ -1,0 +1,114 @@
+{
+  "sha256": "9e2c04b75b426f01df926763c5ece69da2dff34a12262fd579b6af60c1c0e404",
+  "sample_assessment": {
+    "malware_family": "IExpress/WExtract self-extracting installer (wextract.pdb) \u2014 engine code; no malicious capabilities confirmed in engine itself",
+    "evasions_manual_pipeline_found": [],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v0_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "53 FF 15 ?? ?? ?? ??",
+          "hit_count": 23,
+          "semantic_interpretation": "`push ebx; call dword ptr [IAT slot]` \u2014 generic IAT-call prologue (push final argument, then indirect call). Hit sites land on calls to msvcrt!_vsnprintf, KERNEL32!LocalAlloc, KERNEL32!GetProcAddress, etc. \u2014 all routine installer/CRT API invocations, not evasion checks.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]   [IAT: msvcrt.dll!_vsnprintf]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches the universal `push reg; call [IAT]` calling-convention boilerplate. None of the sampled call targets (vsnprintf, LocalAlloc, GetTokenInformation, GetProcAddress) are evasion APIs; they are normal installer/CRT plumbing in the WExtract engine. Skipping these would just break ordinary control flow."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "50 FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`push eax; call dword ptr [IAT slot]` \u2014 the canonical 'push return-of-prior-call/ptr; indirect IAT call' sequence. Sites observed: OpenProcessToken, AllocateAndInitializeSid, GetFileAttributesA, GetPrivateProfileIntA, GetShortPathNameA \u2014 all standard installer APIs.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 94,
+          "disasm_anchor": "0x004018F2: call dword ptr [0x40a014]   [IAT: ADVAPI32.dll!OpenProcessToken]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Generic IAT-call boilerplate occurring 64 times. The analyst already characterized the OpenProcessToken/AdjustTokenPrivileges sequence as legitimate SeShutdownPrivilege acquisition for ExitWindowsEx (hypothesis #4). No anti-debug, anti-VM, or timing API in the targets \u2014 these are installer surface APIs, not evasions."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ??",
+          "hit_count": 33,
+          "semantic_interpretation": "`mov ecx, esi; call rel32` \u2014 fastcall/thiscall trampoline (this-pointer in ECX, then near-call). Targets are intra-module helper functions (e.g., 0x4043d0, 0x4066c8, 0x405c17) used by the SFX engine to manipulate path/string buffers \u2014 not evasion logic.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401A2C: mov ecx, esi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is the standard MSVC thiscall calling convention (load `this` into ECX then call). 33 hits all internal helper calls \u2014 these are generic dispatch plumbing, not evasion checks. Skipping them would corrupt object-method dispatch but bypasses no anti-analysis logic."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "rule_verdict": "UNCONFIRMED",
+      "patterns": []
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "`test eax, eax; je +0x12; push 0x5B` \u2014 checks return value of helper FUN_0040667f (apparently a path/string scanner looking for char 0x5D=']'); if zero, pushes 0x5B='[' as next char to scan. Pure IExpress SFX command-line/path token parsing, not evasion.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit inside what appears to be a bracket-matching/path-parsing routine of the WExtract engine (looking for `]` and `[` characters). No anti-debug or anti-VM context. Skipping the je would only mis-parse a path token."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "`test eax, eax; je rel32` \u2014 the universal API-return-value-zero-then-branch idiom. Hit sites follow OpenProcessToken, GetFileVersionInfoSizeA, GlobalAlloc, GlobalLock, internal helper calls \u2014 all standard error-checking after legitimate installer APIs.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 94,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is the canonical 'check API return for failure' boilerplate, occurring 36 times across the binary. None of the preceding APIs (OpenProcessToken for SeShutdownPrivilege per hypothesis #4, GetFileVersionInfoSize, GlobalAlloc) are evasion-related. Skipping these branches would just disable error-handling paths."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "50 FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Same as v0 pattern1 \u2014 `push eax; call [IAT]`. Generic IAT-call boilerplate to legitimate installer APIs (OpenProcessToken, AllocateAndInitializeSid, GetFileAttributesA, GetPrivateProfileIntA, GetShortPathNameA).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 94,
+          "disasm_anchor": "0x004018F2: call dword ptr [0x40a014]   [IAT: ADVAPI32.dll!OpenProcessToken]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Identical to qwen3_v0 pattern1: ubiquitous calling-convention plumbing, no evasion API targeted. Manual pipeline already explained these calls as benign IExpress installer behavior."
+        }
+      ]
+    }
+  ]
+}

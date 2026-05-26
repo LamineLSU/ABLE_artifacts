@@ -1,0 +1,82 @@
+{
+  "rules": [
+    {
+      "iteration": 0,
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "yar_file": "gemma3_12b_v0_iter0.yar",
+      "rule_verdict": "MIXED",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B D0 E8 7D AE 00 00 85 C0 75 1D",
+          "hit_count": 1,
+          "semantic_interpretation": "At 0x0040D05E the code loads ecx from global DAT_004470f8, sets edx=eax (from a prior call), calls sub_417ee2 (looks like a comparator/strcmp-style helper given the pattern), tests the return, and jne-skips over the ExitProcess-style indirect call at [0x447444]. The sequence is repeated a second time with DAT_00447260 at 0x0040D074-0x0040D080. Two consecutive equality checks against RC4-decoded globals, each gated by jne over an IAT call that receives a single arg \u2014 classic anti-analysis 'compare-and-exit' plumbing (e.g., username/process-name/VM-indicator blacklist). The globals sit in the 0x00446xxx\u20130x00447xxx DAT region that the analyst already identified as RC4-decoded strings.",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "LIKELY_BYPASS",
+          "confidence": 55,
+          "disasm_anchor": "0x0040D060: call 0x417ee2",
+          "analyst_citation": "static/05_behavior_hypotheses.md:81",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Analyst's H5 covers anti-debug via IsDebuggerPresent and anti-VM via HORZRES, but this specific double-compare-then-ExitProcess gate at 0x0040D05E\u20130x0040D086 (reading decoded-string globals and calling [0x447444]) is not cited at this VA in any of the report files. The two back-to-back compare\u2192jne\u2192indirect-call pairs exiting on equality match a blacklist check pattern, so skipping the jne would let the gated flow run through. Confidence is LIKELY rather than REAL because the callee sub_417ee2 is not independently disassembled in the evidence window and could be a generic helper."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 44 74 EA 00 50 FF 15 14 75 EA 00 85 C0 75 07",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern references IAT slots 0xEA7444 / 0xEA7514 which do not exist in the image (real IAT lives at 0x447444 / 0x447514). No byte-exact hits on disk.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits in the preprocessor scan; the third byte of each indirect-call operand (0xEA) does not match the binary's IAT region (0x44xxxx). Pattern is spurious for this sample."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "53 56 57 33 DB 53 6A 40",
+          "hit_count": 1,
+          "semantic_interpretation": "Hit sits at file offset 0x410 which maps to the very start of .text (0x00401000), inside what looks like an early init function: push ebx/esi/edi prologue, then push 0, push 0x40, push 0x3000, push 0x7d0 (2000), push 0, call [0x44755c] \u2014 a textbook VirtualAlloc(NULL, 2000, MEM_COMMIT|MEM_RESERVE, PAGE_EXECUTE_READWRITE). Return is then pushed into call [0x447514], tested, and if zero the function pushes 0 and calls [0x447444] (ExitProcess). This is a loader/stub allocating RWX memory and bailing on failure \u2014 standard MSVC-style plumbing, not a timing or stealth check. 0x7d0 is a buffer size, not a Sleep interval.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 75,
+          "disasm_anchor": "0x00000024: call dword ptr [0x44755c]",
+          "analyst_citation": "static/10_reporting_draft.md:184",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The rule advertises a 'stealth_timeout' CAPE signature, but the disasm shows VirtualAlloc-style allocation plus an ExitProcess-on-NULL guard, not a Sleep/timeout. The test eax, eax / jne here is generic API-error plumbing; skipping it would just force execution into the failure arm. No Sleep/WaitForSingleObject/GetTickCount sequence is visible within the 48-byte window. Classify as control-flow-only false positive for the stealth_timeout label."
+        }
+      ]
+    }
+  ],
+  "sha256": "4518d33cf862972a72e28ae1a0ff06bdcece705d0b29248e2fcb0abeddf9af09",
+  "sample_assessment": {
+    "malware_family": "Stealc (or close derivative) \u2014 32-bit Windows infostealer targeting browsers, crypto-wallet extensions, Steam, password managers; HTTP POST multipart to 116.202.2.1, RC4 string obfuscation, timeout/del self-delete.",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug",
+        "evidence": "static/05_behavior_hypotheses.md:81 \u2014 IsDebuggerPresent import @ 0x004350a8; SEH-based anti_dbg YARA hits"
+      },
+      {
+        "evasion": "anti_vm",
+        "evidence": "symbolic/07_symbolic_report.md:44 \u2014 HORZRES >= 777 screen-resolution gate at sub_40107b (0x4010a3)"
+      },
+      {
+        "evasion": "timing_check",
+        "evidence": "combined/combined_report.md:331 \u2014 sub_41fbe0 strcpy junk buffers + 20-iter strcmp loop as timing jitter / anti-analysis noise"
+      },
+      {
+        "evasion": "anti_sandbox",
+        "evidence": "static/05_behavior_hypotheses.md:86 \u2014 CAPA 'reference anti-VM strings' + 'obfuscated stackstrings'"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": [
+      {
+        "evasion": "anti_sandbox",
+        "which_rule": "gemma3_12b_v0_iter0.yar",
+        "which_pattern": "pattern0",
+        "evidence": "0x0040D05E\u20130x0040D086: two back-to-back compare\u2192jne\u2192call [0x447444] (ExitProcess-like) gates against RC4-decoded string globals at 0x004470F8 and 0x00447260 \u2014 a blacklist-style process/user/VM indicator check not cited at this VA in static/dynamic/symbolic reports."
+      }
+    ]
+  }
+}

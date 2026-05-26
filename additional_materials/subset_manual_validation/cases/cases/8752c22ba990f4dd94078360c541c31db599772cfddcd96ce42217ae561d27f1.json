@@ -1,0 +1,201 @@
+{
+  "sha256": "8752c22ba990f4dd94078360c541c31db599772cfddcd96ce42217ae561d27f1",
+  "sample_assessment": {
+    "malware_family": "32-bit Windows PE loader/packer (stage-1 self-extracting dropper, VS2008, 2021-07-09)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent imported)",
+        "evidence": "static/05_behavior_hypotheses.md:67 - IsDebuggerPresent imported (rabin2 #61 @ 0x004010f8); YARA: anti_dbg"
+      },
+      {
+        "evasion": "timing_check / anti_sandbox (385M-iteration loop)",
+        "evidence": "static/10_reporting_draft.md:136 - outer loop runs up to 0x16e9e2f4 (~385M) iterations; symbolic/07_symbolic_report.md:101 T1497.003"
+      },
+      {
+        "evasion": "SEH abuse (SEH_Save, SEH_Init, ThreadControl__Context)",
+        "evidence": "static/05_behavior_hypotheses.md:64 - SEH-based evasion YARA rules confirmed"
+      },
+      {
+        "evasion": "junk-code gates / import-table pollution",
+        "evidence": "static/05_behavior_hypotheses.md:64 - six impossible-condition gates calling ~20 API functions"
+      },
+      {
+        "evasion": "stack-string obfuscation (T1027.005)",
+        "evidence": "static/05_behavior_hypotheses.md - 60 DWORD stack constants, capa T1027.005/B0032.017"
+      },
+      {
+        "evasion": "anti_sandbox geolocation (GetGeoInfoW/GetSystemDefaultLangID)",
+        "evidence": "symbolic/06_hypothesis_verification.md:58 - Anti-sandbox timing (T1497.003)"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v1_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B EC FF 75 08 E8 C1 FF FF FF 59 FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "Function prologue tail + push arg + call rel32 (E8 offset -0x3F) + pop ecx + push arg \u2014 targets a wrapper around ExitProcess-like function. No matches on disk.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern has 0 byte-exact hits in the PE image. Cannot bypass anything; nothing to bind to."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 E8 C1 FF FF FF 59 FF 75 08 FF 15",
+          "hit_count": 0,
+          "semantic_interpretation": "push [ebp+8]; call rel32 -0x3F; pop ecx; push [ebp+8]; call [mem] \u2014 common CRT exit wrapper sequence. Not present at this byte offset.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits in binary. The specific relative offset E8 C1 FF FF FF does not occur at this context."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 5C C2 4C 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Indirect call through IAT at VA 0x004CC25C. That VA is outside this binary's IAT (image ends ~0x28BBxxx but .text IAT lives around 0x4010xx).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits \u2014 the call target address 0x004CC25C does not correspond to any IAT slot in this binary."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "a",
+          "raw_bytes": "FF 75 08 E8 C1 FF FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "push [ebp+8]; call rel32 with specific offset 0xFFFFFFC1. Rule targets a supposed exit-wrapper call. Byte sequence not present.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Preprocessor pattern list is empty for this rule and the specific call offset (-0x3F) does not appear at any push [ebp+8] site disassembled in the evidence (e.g. 0x00403F6B uses E8 C8 FF FF FF, not E8 C1). Rule targets antisandbox_sleep but pattern is not an evasion construct even if it matched."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "rule_verdict": "MOSTLY_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "a",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "Standard VS2008 function prologue: push ebp; mov ebp, esp; push [ebp+8]. Hits at 0x00403F68 (wrapper that calls ExitProcess) and 0x00407C23 (wrapper computing !!x-1). Both are ordinary function prologues, not evasion logic.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00403F68: push ebp",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hits land on generic function prologues. Skipping these bytes in a breakpoint-action rule would just corrupt stack-frame setup; it does not bypass any anti-debug/anti-sandbox check. Neither site is documented as an evasion in the analyst reports."
+        },
+        {
+          "pattern_id": "b",
+          "raw_bytes": "FF 75 08 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Wildcarded push [ebp+8]; call rel32 \u2014 extremely generic thunk/forwarding construct. Would match many harmless wrappers. Preprocessor reports no concrete hit listing provided.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "UNCONFIRMED",
+          "confidence": 55,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Preprocessor did not enumerate hits for this pattern; semantically it is a generic call thunk and not evasion-shaped even where it matches (e.g., the ExitProcess wrapper at 0x00403F6B is CRT plumbing, not an anti-analysis gate)."
+        },
+        {
+          "pattern_id": "c",
+          "raw_bytes": "FF 75 03 FF 15 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "push [ebp+3]; call [IAT]. Using ebp+3 is an unaligned stack read \u2014 almost never generated by real compilers; likely a hallucinated pattern.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 85,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "ebp+3 is not a legitimate stack-arg offset in 32-bit stdcall/cdecl; not present in disassembled windows. Pattern cannot represent a real evasion check."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 C1 FF FF FF 59",
+          "hit_count": 0,
+          "semantic_interpretation": "call rel32 (-0x3F); pop ecx \u2014 a specific short-range thunk call followed by cdecl cleanup. Exact byte pattern absent.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Even if matched, it is generic CRT call-cleanup, not an anti-sandbox sleep check."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 FF 15 5C C2 4C 00",
+          "hit_count": 0,
+          "semantic_interpretation": "push [ebp+8]; call [0x004CC25C]. IAT target 0x004CC25C is outside this binary's IAT range.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits \u2014 specific IAT address does not exist in this sample (its IAT lives near 0x004010xx)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "Standard VS2008 function prologue: push ebp; mov ebp, esp; push [ebp+8]. Hits at 0x00403F68 (ExitProcess wrapper) and 0x00407C23 (wrapper around FUN_00407be5 computing `x != 0 ? 0 : -1`). Not an evasion construct.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00407C23: push ebp",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Both hits are ordinary cdecl/stdcall function prologues. Skipping 6 bytes at function entry would merely crash the frame setup; it does not circumvent IsDebuggerPresent, the 385M timing loop, GetGeoInfoW, or any other evasion the analyst documented. No analyst citation mentions 0x00403F68 or 0x00407C23 as evasion sites."
+        }
+      ]
+    }
+  ]
+}

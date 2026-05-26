@@ -1,0 +1,123 @@
+{
+  "sha256": "afe157331157efbe4b0e189df7962c445c9a696279fdbdb2d7f3149d682cc512",
+  "sample_assessment": {
+    "malware_family": "XPdriver / IosDoxedmfjritFasm - VS2008 PE32 dropper/loader with .rsrc RC4+zlib payload and .NET (mscoree.dll/mscorjit.dll) CLR hosting",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent)",
+        "evidence": "static/05_behavior_hypotheses.md:44 - IsDebuggerPresent imported at 0x0041b0a0"
+      },
+      {
+        "evasion": "anti_debug (SEH chain manipulation)",
+        "evidence": "static/05_behavior_hypotheses.md:45 - YARA SEH_Save and SEH_Init rules fire"
+      },
+      {
+        "evasion": "process_check / anti_sandbox (module enumeration blocklist)",
+        "evidence": "static/05_behavior_hypotheses.md:47 and symbolic/07_symbolic_report.md:16 - CreateToolhelp32Snapshot + Module32First/Next used to detect analyst tools via encoded blocklist decoded by sub_401650"
+      },
+      {
+        "evasion": "obfuscated stack-strings (anti-static)",
+        "evidence": "static/05_behavior_hypotheses.md (H3) - FLOSS recovered stack strings xa2Jb/JVVfV/3ot2"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter1.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 C8 FF FF FF ?? ?? ?? ?? 8B 45",
+          "hit_count": 0,
+          "semantic_interpretation": "Relative call with fixed displacement -0x38 followed by 4 wildcards then `mov eax, [ebp+disp8]`. Only one `E8 C8 FF FF FF` exists in the image (0x0040E7F6, per qwen pattern2 evidence), and the bytes at +9/+10 there are `FF 15`, not `8B 45`, so the extended pattern cannot match anywhere on-disk.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040E7F6: call 0x40e7c3",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern's prefix matches only one site (0x0040E7F6 - CRT-style exit wrapper calling ExitProcess), but the tail bytes `8B 45` do not appear at the required offset there. No other `E8 C8 FF FF FF` exists, so the full pattern has zero matches."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Would be `push [ebp+8]; add esp,N; test eax,eax; je rel32` - a semantically incoherent sequence (push immediately followed by esp-cleanup) that doesn't occur; probe reported no hits for this pattern.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 70,
+          "disasm_anchor": "0x00404D39: cmp dword ptr [esp + 0x10], -1",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor evidence lists no hits for this pattern in the deepseek probe section while it consistently lists hit counts and disassembly for any pattern with >=1 match (see qwen rule). The push/add-esp/test/je combination is also semantically implausible as an evasion check."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "Would be `push imm8; pop edx; mov ecx,esi; call rel32; test eax,eax` - a fastcall-style thunk with a 2-arg set-up. Not present per the probe output.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 65,
+          "disasm_anchor": "0x0040E7F6: call 0x40e7c3",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hit block is emitted for this pattern in the probe evidence; given the probe format always surfaces matched sites, this implies 0 hits. Even if it matched, the semantics are a generic method-call-then-test return pattern, not an evasion check."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`call dword ptr [imm32]` - generic indirect-IAT call. The 5 sampled hits resolve to KERNEL32!RaiseException, KERNEL32!GetLastError, OLEAUT32!SysAllocString, KERNEL32!lstrlenA, KERNEL32!MultiByteToWideChar. None of these are evasion predicates; they are ordinary API dispatch used across the whole image. Skipping them would break functionality without bypassing a check.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040101C: call dword ptr [0x41b000]",
+          "analyst_citation": "static/10_reporting_draft.md:84",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is a totally generic indirect-call opcode matching 64 disparate IAT call sites. None of the 5 sampled disassemblies invoke IsDebuggerPresent, CreateToolhelp32Snapshot, or any known evasion primitive - they are RaiseException, GetLastError, SysAllocString, lstrlenA, MultiByteToWideChar. Bypassing these is purely control-flow perturbation, not evasion bypass."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 75 08",
+          "hit_count": 64,
+          "semantic_interpretation": "Three-byte opcode `push dword ptr [ebp+8]` - the canonical 'first stack argument' push emitted by every function prologue/forwarder in the image. Inspection of several hits (0x00404D39, 0x00405460, 0x00405C43) shows most are actually mid-instruction overlaps inside `cmp ... -1` / `jne +8` pairs, not evasion logic.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00404D3A: jne 0x404d44",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "A 3-byte literal with no wildcards matching 64 sites, several of which are inside larger instructions (e.g. `cmp dword ptr [esp+0x10], -1` where the trailing FF + `75 08` jne produces a spurious match). This is background noise - no evasion semantics."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 C8 FF FF FF",
+          "hit_count": 1,
+          "semantic_interpretation": "Single-site 5-byte relative call at 0x0040E7F6 going to 0x0040E7C3, followed by `pop ecx; push [ebp+8]; call [IAT:KERNEL32.ExitProcess]`. The enclosing thunk is a standard MSVCRT `_exit`/`__cexit` style wrapper that invokes cleanup then ExitProcess - not a sandbox/anti-debug gate, just the process-termination epilogue reachable from many code paths.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 80,
+          "disasm_anchor": "0x0040E7F6: call 0x40e7c3",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The only hit is inside a CRT exit wrapper. Skipping this internal helper still falls through to `call [0x41b0ac]` (ExitProcess) one instruction later - nothing is actually bypassed; the process still terminates. There is no comparison, PEB read, timing query, or environment check here, so this is not an evasion site."
+        }
+      ]
+    }
+  ]
+}

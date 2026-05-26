@@ -1,0 +1,71 @@
+{
+  "rules": [
+    {
+      "yar_file": "llama3.1_8b_v3_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 ?? ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic `test eax, eax` followed by a conditional branch. Appears at every function-return zero-check: after _vsnprintf, after GetProcAddress, after AllocateAndInitializeSid, and in CRT helper prologues. None of the hit sites are tied to IsDebuggerPresent, PEB reads, GetTickCount, cpuid, or any timing/anti-debug primitive. They are return-value null/zero checks.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00401729: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:100",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 hits scattered across IExpress SFX stub code; all are standard return-value checks (e.g. after _vsnprintf at 0x401759, after GetProcAddress at 0x401835). Skipping any would only let the function blindly dereference a NULL handle, not bypass an evasion gate. Analyst confirms there is no anti-debug/anti-VM in the stub's code paths \u2014 FUN_00407155 is `_security_init_cookie`, not anti-analysis (symbolic/07:110)."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ?? ??",
+          "hit_count": 33,
+          "semantic_interpretation": "`mov ecx, esi ; call rel32` \u2014 the MSVC x86 thiscall pattern: load `this` pointer into ECX and invoke a member function. Seen calling 0x4043d0, 0x4066c8 (string-compare helpers), etc. This is object-oriented method dispatch, not an environment check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401A2C: mov ecx, esi",
+          "analyst_citation": "static/05_behavior_hypotheses.md:121",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All five shown hits are thiscall-style member-function invocations (e.g. at 0x401BCA the call target 0x4066c8 is a .-locating helper used for path parsing in the installer). None of the call targets correspond to anti-debug/anti-VM/timing primitives in the analyst's findings. Skipping the call just breaks an installer method dispatch; it does not bypass a gate that would unlock malicious functionality."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "A 5-byte near `call rel32` followed by 4 wildcard bytes \u2014 essentially any direct call instruction. This matches virtually every intra-module function call in the .text section (CRT helpers, SFX dispatch functions, error-path calls).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004016A1: call 0x401781",
+          "analyst_citation": "combined/combined_report.md:463",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 hits matching `call imm32` across the binary \u2014 the targets are internal CRT/installer helpers (0x401781 string helper, 0x406ce0 __security_check_cookie epilogue, 0x4066c8 string-compare helper). Skipping any `call` is equivalent to deleting a random function invocation from the program; it is not an evasion-check bypass. Analyst explicitly concluded the only anti-analysis-looking function (FUN_00407155) is `_security_init_cookie`, which is a CRT security routine unrelated to sandbox detection."
+        }
+      ]
+    }
+  ],
+  "sha256": "4f61910c558f8fc4ce654a8751221311641b91fb04ba32088d778d5642a6587f",
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress SFX stub (wextract.exe) \u2014 benign/legitimate installer stub, no malicious payload confirmed in stub itself",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (candidate, ruled out)",
+        "evidence": "static/05_behavior_hypotheses.md:121 \u2014 YARA SEH_Save/SEH_Init matched; analyst flagged FUN_00407155 for inspection but concluded it is `_security_init_cookie`"
+      },
+      {
+        "evasion": "timing (candidate, ruled out)",
+        "evidence": "symbolic/06_hypothesis_verification.md:100-101 \u2014 GetTickCount use in FUN_00407155 is stack-cookie entropy source, not an anti-analysis timing check; capa false positive"
+      },
+      {
+        "evasion": "anti_vm (candidate, ruled out)",
+        "evidence": "symbolic/07_symbolic_report.md:110 / combined/combined_report.md:342 \u2014 FUN_00407155 examined for anti-VM; confirmed as MSVC _security_init_cookie, not anti-VM"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  }
+}

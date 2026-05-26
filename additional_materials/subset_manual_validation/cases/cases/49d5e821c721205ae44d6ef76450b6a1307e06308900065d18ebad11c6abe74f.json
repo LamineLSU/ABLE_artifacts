@@ -1,0 +1,179 @@
+{
+  "sha256": "49d5e821c721205ae44d6ef76450b6a1307e06308900065d18ebad11c6abe74f",
+  "sample_assessment": {
+    "malware_family": "IExpress SFX (wextract.exe) carrier",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (REFUTED)",
+        "evidence": "symbolic/07_symbolic_report.md:92 \u2014 No anti-debugging; SEH is standard MSVC"
+      },
+      {
+        "evasion": "timing_check (REFUTED)",
+        "evidence": "symbolic/07_symbolic_report.md:46 \u2014 CAS spin lock is single-instance enforcement, not timing"
+      },
+      {
+        "evasion": "process_check (REFUTED)",
+        "evidence": "symbolic/06_hypothesis_verification.md:135 \u2014 Process enumeration imports NONE"
+      },
+      {
+        "evasion": "anti-analysis via SEH (medium, MSVC-standard)",
+        "evidence": "static hypothesis 6 \u2014 SEH_Save/SEH_Init match but attributed to MSVC prolog/epilog"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v1_iter2.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "rule_verdict": "MOSTLY_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax / je +0x12 / push 0x5B \u2014 tests return of call 0x40667f and on non-zero pushes ASCII '[' (0x5B) as a character-match argument. This sits inside an INF/command-line token parser that alternates comparing against ']' (0x5D) and '[' (0x5B). Generic character-scan plumbing, not an evasion gate.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "symbolic/07_symbolic_report.md:92",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The surrounding window shows repeated 'push 0x5B / push 0x5D / call 0x40667f / test eax,eax / je' pattern \u2014 classic ASCII bracket-delimiter scan used by wextract's INF/command-line parser. No PEB/timing/debug API is referenced. Skipping this test just corrupts token parsing, not an evasion bypass."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax, 0x1000 / jb \u2014 heap-size threshold compare. Not present in binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor reports 0 on-disk hits for this byte sequence."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B 45 FC 00 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "mov eax,[ebp-4] followed by three zero bytes \u2014 malformed/unlikely x86 sequence. Not found.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor reports 0 on-disk hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v0_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "MOSTLY_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax / jz rel32 / mov eax,[ebp-4] \u2014 generic branch + stack reload. Not present on disk.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on disk."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1 / jz +0x12 / mov ecx,[ebp-8] \u2014 generic constant compare. Not present on disk.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on disk."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A 5B 5A 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 2,
+          "semantic_interpretation": "push 0x5B / pop edx / mov ecx,esi / call \u2014 loads ASCII '[' (0x5B) into edx and calls a char-match helper at 0x40667f. Both hits sit inside the INF/command-line bracket tokenizer; the other nearby call uses 0x5D (']'). Pure parser plumbing, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00406150: push 0x5b",
+          "analyst_citation": "combined/combined_report.md:388",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Both hits are bracket-literal loaders feeding the same string-scan subroutine (0x40667f) used to parse INF section headers. No reference to anti-sandbox, PEB, or timing API. The ABLE claim of 'antisandbox_unhook' is unsupported \u2014 this is wextract's ASCII tokenizer."
+        }
+      ]
+    },
+    {
+      "yar_file": "gemma3_12b_v1_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC E8 C8 FF FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "mov edi,edi / push ebp / mov ebp,esp / call rel32 \u2014 MSVC hotpatch prolog + immediate backward call. Not on disk.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on disk."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "59 FF 75 08 FF 15 AC B0 41 00",
+          "hit_count": 0,
+          "semantic_interpretation": "pop ecx / push [ebp+8] / call dword ptr [0x41B0AC] \u2014 an IAT call through 0x41B0AC. Target IAT slot not in image.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on disk; the .idata extends only to ~0x40B400 so 0x41B0AC is outside the import table in any case."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B FF 55 8B EC E8 07 26 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "MSVC hotpatch prolog followed by call rel32 \u2014 generic function entry.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits on disk."
+        }
+      ]
+    },
+    {
+      "yar_file": "llama3.1_8b_v1_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "rule_verdict": "UNCONFIRMED",
+      "patterns": []
+    }
+  ]
+}

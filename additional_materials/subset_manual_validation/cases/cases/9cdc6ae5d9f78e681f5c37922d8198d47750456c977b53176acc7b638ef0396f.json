@@ -1,0 +1,130 @@
+{
+  "sha256": "9cdc6ae5d9f78e681f5c37922d8198d47750456c977b53176acc7b638ef0396f",
+  "sample_assessment": {
+    "malware_family": "unknown (MSVC-compiled PE with custom PE loader, likely dropper for Joll.exe)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug: IsDebuggerPresent in static IAT",
+        "evidence": "static/05_behavior_hypotheses.md:44"
+      },
+      {
+        "evasion": "anti_debug: SEH manipulation (SEH_Save, SEH_Init)",
+        "evidence": "static/05_behavior_hypotheses.md:45"
+      },
+      {
+        "evasion": "timing_check: RDTSC 100M-iter loop in sub_401fb5",
+        "evidence": "symbolic/07_symbolic_report.md:65"
+      },
+      {
+        "evasion": "anti_sandbox: GetDlgItem(NULL,0) win32k probe",
+        "evidence": "symbolic/07_symbolic_report.md:14"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": [
+      {
+        "evasion": "anti_debug: NtGlobalFlag check via PEB[0x68] (fs:[0x30]+0x68, shr 8, test al,1)",
+        "which_rule": "qwen3_latest_v3_iter2.yar",
+        "which_pattern": "pattern1 (C1 E8 08 A8 01 75 10)",
+        "evidence": "0x0040FC31: shr eax, 8 ; 0x0040FC34: test al, 1 ; 0x0040FC36: jne 0x40fc48 (skipping TerminateProcess) - classic NtGlobalFlag anti-debug not individually cited in manual hypotheses (which only note generic IsDebuggerPresent/SEH)"
+      }
+    ]
+  },
+  "rules": [
+    {
+      "yar_file": "llama3.1_8b_v0_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "rule_verdict": "MIXED",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC E8 B7 B2 00 00",
+          "hit_count": 1,
+          "semantic_interpretation": "Hotpatch function prologue (mov edi,edi; push ebp; mov ebp,esp) followed by call to 0x41aeda. The function body immediately performs PEB[0x68] NtGlobalFlag anti-debug check and conditional TerminateProcess - this is the entry point of an anti-debug gate function.",
+          "targets_evasion": "anti_debug",
+          "verdict": "LIKELY_BYPASS",
+          "confidence": 55,
+          "disasm_anchor": "0x0040FC19: mov edi, edi",
+          "analyst_citation": "static/05_behavior_hypotheses.md:44",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Pattern anchors the prologue of a function that contains a genuine NtGlobalFlag PEB-based anti-debug check followed by TerminateProcess. Skipping this function's entry could bypass the check. However, the pattern itself is just a generic MSVC hotpatch prologue shape, so confidence is moderate - the evasion is in the body, not the matched bytes."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "64 A1 ?? ?? ?? ?? C1 E8 08",
+          "hit_count": 0,
+          "semantic_interpretation": "Would match fs:[x]; shr eax, 8 (PEB NtGlobalFlag style read) but no byte-level hits on disk.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits reported by probe. Pattern appears designed to catch PEB NtGlobalFlag reads, but the actual sequence in the binary uses a different encoding (0x64 0xA1 0x30 0x00 0x00 0x00 followed by 0x8B 0x40 0x68, not 0xC1 0xE8 0x08 directly after the fs read)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 FF 15 ?? ?? ?? ??",
+          "hit_count": 27,
+          "semantic_interpretation": "Generic pattern 'push [ebp+8]; call dword ptr [IAT_entry]' - a one-line API wrapper thunk. Hit sites are critical-section APIs (DeleteCriticalSection, InitializeCriticalSectionEx, EnterCriticalSection, LeaveCriticalSection), EncodePointer, and other benign wrappers. Not evasion-specific.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00406298: call dword ptr [0x423024]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "27 hits across trivial IAT-call thunks. Skipping these perturbs normal application logic (critical sections, encode pointer) - not an evasion bypass. Pattern is too generic to target a specific check."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "rule_verdict": "MIXED",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 F8 01 74 20",
+          "hit_count": 1,
+          "semantic_interpretation": "call rel32; cmp eax, 1; je +0x20 - a guard check on the return value of the preceding call (0x41aeda, likely IsProcessorFeaturePresent or similar). The je branches over the NtGlobalFlag anti-debug path and TerminateProcess call.",
+          "targets_evasion": "anti_debug",
+          "verdict": "LIKELY_BYPASS",
+          "confidence": 55,
+          "disasm_anchor": "0x0040FC1E: call 0x41aeda",
+          "analyst_citation": "static/05_behavior_hypotheses.md:44",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Single hit at start of the __report_gsfailure-style function that gates execution of an NtGlobalFlag check + TerminateProcess. Skipping this call/cmp/je could force the downstream anti-debug path. The pattern itself is generic branch-check shape, so it is LIKELY rather than REAL."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "C1 E8 08 A8 01 75 10",
+          "hit_count": 1,
+          "semantic_interpretation": "shr eax, 8 ; test al, 1 ; jne +0x10 - classic NtGlobalFlag anti-debug check reading PEB+0x68. The preceding instructions (mov eax, fs:[0x30]; mov eax, [eax+0x68]) confirm this is PEB.NtGlobalFlag. The jne skips TerminateProcess when the debug-heap flag bit is set.",
+          "targets_evasion": "anti_debug",
+          "verdict": "REAL_BYPASS",
+          "confidence": 85,
+          "disasm_anchor": "0x0040FC31: shr eax, 8",
+          "analyst_citation": "static/05_behavior_hypotheses.md:40",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is a textbook NtGlobalFlag anti-debug fingerprint: PEB[0x68] read + shr 8 + test al,1 + conditional branch. Manual pipeline only cited IsDebuggerPresent and SEH generically; this specific NtGlobalFlag check was NOT individually named. Skipping the test/jne would force the TerminateProcess path (or conversely force normal flow if inverted), clearly perturbing evasion-gated logic."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Single-instruction indirect call through IAT entry - generic imported-API invocation. Hit sites span GetModuleHandleW, GetDlgItem, MultiByteToWideChar, and many other benign and malicious APIs indiscriminately.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401F34: call dword ptr [0x423008]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern is the bare opcode+modrm for indirect IAT call - matches 64 distinct import calls. It is the single most generic pattern possible for x86 API dispatch and cannot be characterized as evasion-specific; skipping every IAT call would merely break the program."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,171 @@
+{
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v3_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "6A 5B 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 2,
+          "semantic_interpretation": "push 0x5b (ASCII '['); pop edx; mov ecx, esi (this); call helper; test eax, eax \u2014 a character-search thiscall (searching for '[' or ']' in a string). The surrounding code toggles between 0x5B ('[') and 0x5D (']'), classic bracket-matching / path-parsing logic in an IExpress wextract helper, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x00406150: push 0x5b",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Analyst pipeline did not flag this as evasion; the semantics are bracket search not an anti-analysis check. Skipping would only break string parsing."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 88 A0 37 01 53 6A 40 53 68 40 11 37 01",
+          "hit_count": 0,
+          "semantic_interpretation": "Literal IAT call at 0x0137A088 \u2014 that address is outside this image's IAT (image base 0x400000, IAT ~0x40A000). Pattern is not present on disk.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor reports 0 hits, so the skip rule never fires."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 C8 FF FF FF 59 FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "Near call -0x38; pop ecx; push [ebp+8] \u2014 a tiny thunk/adjustor. Not found in binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; je +0x12; call rel32 \u2014 generic post-call null check with short skip. Not present in binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits reported by probe."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax; je rel32 \u2014 the single most generic Win32 return-value error branch. Example hit at 0x4018F8 guards the failure path of OpenProcessToken; 0x401910 guards GetTokenInformation; 0x40294D guards GetFileVersionInfoSizeA. These are standard success/failure branches on API returns (many are in the SeShutdownPrivilege chain documented by analyst H3), not anti-analysis checks.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:66",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches ordinary API return-value checks; analyst explicitly concluded there is no deliberate anti-debug/evasion in this binary. Skipping these branches perturbs flow but does not bypass a sandbox detection."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic 6-byte indirect call through IAT thunk. Hits resolve to _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, etc. \u2014 normal Win32 calls, none of which are anti-analysis primitives (IsDebuggerPresent/NtQueryInformationProcess/rdtsc/etc are absent here).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:107",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Matches every IAT call in the image. No evasion-specific API is targeted. Skipping all indirect calls would break the program entirely, which is not a meaningful sandbox bypass."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ??",
+          "hit_count": 33,
+          "semantic_interpretation": "mov ecx, esi; call rel32 \u2014 the canonical MSVC thiscall setup where esi holds the 'this' pointer. Seen at 0x401A2C, 0x401BCA, 0x401D76 etc., each invoking C++ member functions on an object. No anti-debug/anti-VM semantics; esi is never PEB/TEB-derived in these sites.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x00401A2C: mov ecx, esi",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:104",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pure C++ thiscall prologue; analyst's symbolic pass reports no opaque predicates and no evasion checks. Skipping these would short-circuit ordinary member function invocations."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "B9 42 8C 37 01 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "mov ecx, 0x01378C42; call rel32 \u2014 addresses a location outside this 0x400000-based image. Absent from the binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0 hits reported."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "33 C9 E8 ?? ?? ?? ??",
+          "hit_count": 31,
+          "semantic_interpretation": "xor ecx, ecx; call rel32 \u2014 zeroing the first thiscall/fastcall arg (or NULL ownerWindow for a message helper) before invoking a shared helper at 0x4044b9. Hits at 0x401D65, 0x401F18, 0x401FB9, 0x4021D7, 0x402668 all funnel into the same helper used for error/message reporting in the NT-shutdown path documented by analyst H3.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401FB9: xor ecx, ecx",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:104",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is a calling convention idiom feeding a generic helper, not an anti-analysis primitive. Analyst symbolic pass found no opaque predicates or evasion checks."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress SFX (wextract) \u2014 likely benign-shaped self-extracting installer, possibly wrapping a malicious Cabinet payload",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (negative finding)",
+        "evidence": "static/10_reporting_draft.md:66 \u2014 analyst concluded SEH usage is MSVC pattern, not deliberate anti-debug"
+      },
+      {
+        "evasion": "anti_vm (negative finding)",
+        "evidence": "symbolic/06_hypothesis_verification.md:107 \u2014 no VM/tool name strings found in .text or .rsrc"
+      },
+      {
+        "evasion": "opaque_predicate (negative finding)",
+        "evidence": "symbolic/06_hypothesis_verification.md:104 \u2014 'No self-modifying code or opaque predicates detected'"
+      },
+      {
+        "evasion": "anti_sandbox (examined via angr symbolic execution)",
+        "evidence": "symbolic/07_symbolic_report.md:4 and combined/combined_report.md:487"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "ecf7e79f4ad960becfe646b8941da7e96cfb5a04ad34da396e0663d7a65d955b"
+}

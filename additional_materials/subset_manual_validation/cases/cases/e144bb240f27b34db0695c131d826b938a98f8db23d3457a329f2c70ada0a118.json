@@ -1,0 +1,79 @@
+{
+  "sha256": "e144bb240f27b34db0695c131d826b938a98f8db23d3457a329f2c70ada0a118",
+  "sample_assessment": {
+    "malware_family": "Custom TEA-packed loader (devildance/PakistanFoods builder)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug",
+        "evidence": "static/05_behavior_hypotheses.md:29 - IsDebuggerPresent imported + SEH manipulation"
+      },
+      {
+        "evasion": "timing_check",
+        "evidence": "static/10_reporting_draft.md:133 - delay loops >100M iterations to exceed sandbox timeouts"
+      },
+      {
+        "evasion": "anti_sandbox",
+        "evidence": "static/10_reporting_draft.md:146 - delay under emulation could exceed 120-300s sandbox timeout"
+      },
+      {
+        "evasion": "process_check",
+        "evidence": "symbolic/07_symbolic_report.md:82 - CreateToolhelp32Snapshot for process enumeration"
+      },
+      {
+        "evasion": "dead_code_api_obfuscation",
+        "evidence": "static/05_behavior_hypotheses.md - 36 external APIs called in unreachable orchestrator branches (DAT_00573fa4 guard always false)"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic x86 encoding for `call dword ptr [mem32]` \u2014 an indirect call through an absolute (typically IAT) pointer. With 64 hits across the .text section, this pattern matches virtually every IAT call in the binary (GetModuleHandleA, GetLocaleInfoW, CreateFileMappingA, OpenEventW, GetCurrentProcess, GetVersionExA, VerifyVersionInfoW, ExitProcess, etc.). The pattern carries no evasion semantics; it is pure call plumbing.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00405AD9: call dword ptr [0x401040]   [IAT: KERNEL32.dll!GetLocaleInfoW]",
+          "analyst_citation": "static/10_reporting_draft.md:87",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern `FF 15 ?? ?? ?? ??` is the bare opcode for an indirect IAT call. Skipping these would break every imported API call \u2014 benign or evasive alike \u2014 rather than selectively bypassing an evasion check. The hits cover locale queries, version checks, file mappings, events, and ExitProcess, none of which are an evasion gate by themselves. The ABLE-claimed `queries_locale_api` / `queries_keyboard_layout` rationale is unsupported: none of the hit sites test the return value to gate malicious behavior; they are part of the dead-code API obfuscation block already documented by the analyst. Classification: control-flow plumbing, not a real bypass."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "59 E8 C8 ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Would have matched `pop ecx; call rel32` with a specific low-byte displacement (0xC8). No byte-exact match in the on-disk image.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor reports 0 hits. Pattern cannot implement any bypass because no skip site exists."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "59 FF 75 08 FF 15 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "Single hit at 0x0040F4E9 is a generic CRT/exit thunk: `pop ecx` (clean stack after preceding helper call), `push dword ptr [ebp+8]` (forward the exit code), `call dword ptr [ExitProcess]`. This is the tail of a `_exit`-style wrapper, not an evasion check \u2014 there is no test/branch, no compare against a timer or PEB field, and no gate that would divert execution away from malicious code if skipped.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040F4ED: call dword ptr [0x401184]   [IAT: KERNEL32.dll!ExitProcess]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The instruction sequence is an unconditional forwarding call to ExitProcess. Skipping it would simply prevent process termination; it does not unlock any evasion-gated branch. No analyst report cites 0x0040F4E9 as an evasion site. This is generic runtime plumbing, not a sandbox/debugger check."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,187 @@
+{
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v0_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "83 F8 01",
+          "hit_count": 11,
+          "semantic_interpretation": "Generic 3-byte `cmp eax, 1` instruction. All inspected hits sit inside the Themida VM handler region (erpimjti section) and are followed by plain conditional jumps (je/jne) to other VM handler chunks. The compare is not against a debugger flag, PEB field, or timing value \u2014 it is the VM dispatcher's per-opcode switch predicate.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x005F9B7D: cmp eax, 1",
+          "analyst_citation": "static/05_behavior_hypotheses.md:84",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Skipping these compares would just perturb Themida's VM bytecode dispatch, not bypass a documented evasion gate. The analyst cluster of real anti-debug/anti-VM checks lives at 0x5db8d0, 0x5e0981, 0x60ec6b, 0x5f8bf2, 0x728036 \u2014 none of the 11 hits overlaps those VAs."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "64 A1 30 00 00 00",
+          "hit_count": 1,
+          "semantic_interpretation": "The byte sequence encodes `mov eax, fs:[0x30]` \u2014 the canonical PEB fetch used for anti-debug (PEB.BeingDebugged / NtGlobalFlag). However the single hit at 0x0065FA36 is not aligned as code: the surrounding linear disassembly shows it absorbed into `add byte ptr [ecx + 0x30], ah` at 0x0065FA35, indicating the bytes sit inside a data/constant region that Themida's VM may reference as bytecode, not execute directly.",
+          "targets_evasion": "anti_debug",
+          "verdict": "UNCONFIRMED",
+          "confidence": 35,
+          "disasm_anchor": "0x0065FA35: add byte ptr [ecx + 0x30], ah",
+          "analyst_citation": "static/10_reporting_draft.md:151",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Bytes match a textbook PEB-walk anti-debug primitive, and the analyst's pipeline already documents PEB/anti-debug behavior in Themida's stub cluster. But this single hit is mis-aligned \u2014 the disassembler absorbs it as data \u2014 so we cannot confirm it is an executed fs:[0x30] read versus an incidental byte pattern inside a Themida VM bytecode blob."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Would correspond to `push dword [ebp+8]; call rel32` \u2014 a classic stdcall thunk prologue. Not present in the image at all.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits; pattern cannot bypass anything because it is not in the binary."
+        }
+      ],
+      "rule_verdict": "MOSTLY_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "83 F8 01 74 ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "Would correspond to `cmp eax, 1 ; je short rel8 ; mov eax, [ebp-4]` \u2014 a tight MSVC-style stack-local compare. Not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "64 A1 30 00 00 00",
+          "hit_count": 1,
+          "semantic_interpretation": "Same byte sequence as gemma3_12b_v0_iter1/pattern1: encodes `mov eax, fs:[0x30]` PEB read, one hit at 0x0065FA36, which linear disassembly absorbs into a surrounding `add byte ptr [ecx+0x30], ah` \u2014 the bytes lie in non-executed data or VM bytecode.",
+          "targets_evasion": "anti_debug",
+          "verdict": "UNCONFIRMED",
+          "confidence": 35,
+          "disasm_anchor": "0x0065FA35: add byte ptr [ecx + 0x30], ah",
+          "analyst_citation": "static/10_reporting_draft.md:151",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Matches the canonical PEB-walk anti-debug signature but the single site is mis-aligned and not reachable as code per the provided disassembly window. The analyst already documents PEB/anti-debug activity in the Themida stub, so even if real this is not a missed evasion."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 75 08 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic thunk `push [ebp+8]; call rel32`. Not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk."
+        }
+      ],
+      "rule_verdict": "MOSTLY_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v1_iter0.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "?? ?? ?? E8 ?? DB 19 75 E8 ?? DB 13 75 CC",
+          "hit_count": 0,
+          "semantic_interpretation": "Highly specific sequence with multiple wildcards, intended to match nested CALL + conditional jumps terminated by an INT3 \u2014 looks like a hand-crafted anti-debug pivot, but not present in this image.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 12 35 81 04 E8 11 35 81 04 FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "Two immediate CALL rel32 followed by `push [ebp+8]`. Not in binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 B6 31 B3 04 E8 B5 31 B3 04 90",
+          "hit_count": 0,
+          "semantic_interpretation": "Two CALL rel32 with back-to-back displacements followed by a NOP. Not in binary.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits on disk."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Oreans Themida-protected binary (packer/runtime protection; underlying payload undetermined due to VM/stub)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (INT3/0xCC detection and silent patching)",
+        "evidence": "static/05_behavior_hypotheses.md:33 \u2014 FUN_00728036 checks *unaff_retaddr == 0xcc and mutates to 0x00"
+      },
+      {
+        "evasion": "anti_debug (PUSHA/POPA anti-debug clusters)",
+        "evidence": "static/10_reporting_draft.md:151 \u2014 TF-6 anti-debug clusters at 0x5db8d0, 0x5e0981, 0x60ec6b"
+      },
+      {
+        "evasion": "anti_debug (ring-0 driver protection via oreans32.sys)",
+        "evidence": "static/05_behavior_hypotheses.md:123 \u2014 H-8 oreans32.sys kernel driver"
+      },
+      {
+        "evasion": "anti_vm (VMware IO port 0x5658 VMXh backdoor)",
+        "evidence": "static/05_behavior_hypotheses.md:112 / static/10_reporting_draft.md:143 \u2014 VMware IO port at 0x5f8bf2"
+      },
+      {
+        "evasion": "anti_vm (VirtualBox string/module checks)",
+        "evidence": "static/10_reporting_draft.md:144 \u2014 reference anti-VM strings targeting VirtualBox"
+      },
+      {
+        "evasion": "anti_sandbox (abort on VM/sandbox detection)",
+        "evidence": "static/05_behavior_hypotheses.md:107 / static/10_reporting_draft.md:139 \u2014 H-7 / TF-5"
+      },
+      {
+        "evasion": "timing_check (RDTSC sites and 500-iteration RCL timing loop at 0x46c87e)",
+        "evidence": "symbolic/07_symbolic_report.md:96 and :194 \u2014 T1497.003, 689 RDTSC sites"
+      },
+      {
+        "evasion": "timing_check (LOCK/UNLOCK 3+3 symmetric timing in FUN_0072817d)",
+        "evidence": "static/10_reporting_draft.md:129 \u2014 LOCK/UNLOCK timing"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "645269624d45d56841d9308f5a84440842e4a065e87162428a9de1a2ca6c49a6"
+}

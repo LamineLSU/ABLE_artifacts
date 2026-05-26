@@ -1,0 +1,115 @@
+{
+  "sha256": "7ba7e9e1b2a9dcb4974b7c1432785cdcb49f49364ec0c2903eb8395aeee0eaf3",
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress/WExtract self-extracting archive (benign wrapper; payload unknown)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (absence confirmed)",
+        "evidence": "symbolic/07_symbolic_report.md:41 - No IsDebuggerPresent, no NtQueryInformationProcess, no timing-based evasion"
+      },
+      {
+        "evasion": "timing (RDTSC absence in .text confirmed)",
+        "evidence": "symbolic/07_symbolic_report.md:40 - Binary-level RDTSC scan: 4 RDTSC byte sequences found \u2014 all in .rsrc (cabinet data), zero in .text"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Generic 'test eax, eax ; je rel32' compiler idiom checking return values from benign APIs (OpenProcessToken, GetFileVersionInfoSizeA, GlobalAlloc, GlobalLock). No anti-debug/anti-VM semantics \u2014 standard error-handling branches in IExpress wrapper code.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "symbolic/07_symbolic_report.md:41",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 36 hits land on vanilla MSVC error-check idioms after benign API calls (token APIs, file version, allocation). Analyst pipeline explicitly confirms no IsDebuggerPresent / NtQueryInformationProcess / timing evasions in this wrapper. Skipping these je's would just corrupt normal error handling."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "50 FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "'push eax ; call dword ptr [imm32]' \u2014 standard IAT indirect call preceded by a pushed argument. Targets include OpenProcessToken, AllocateAndInitializeSid, GetFileAttributesA, GetPrivateProfileIntA, GetShortPathNameA \u2014 all benign installer APIs.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x004018F2: call dword ptr [0x40a014]",
+          "analyst_citation": "static/10_reporting_draft.md:24",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pure IAT call plumbing; no evasion semantics. Skipping would break IExpress runtime (privilege acquisition, file-attr checks, profile reads) rather than bypass an anti-analysis gate."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "53 FF 15 ?? ?? ?? ??",
+          "hit_count": 23,
+          "semantic_interpretation": "'push ebx ; call dword ptr [imm32]' \u2014 same IAT indirect-call idiom with ebx as last argument. Hits target _vsnprintf, LocalAlloc, GetProcAddress, internal stubs. All benign.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00402FC6: call dword ptr [0x40a09c]",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:65",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Identical to pattern1 but with ebx pushed. No evasion check; skipping perturbs normal API invocation in the wrapper."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 ?? ?? ?? ??",
+          "hit_count": 5,
+          "semantic_interpretation": "'test eax, eax ; je +0x12' \u2014 short-branch error check. Aligned hits: after GetSystemDirectoryA (benign path build) and after FUN_0040667f bracket-search in the /C:path[section] parser. Remaining hits are mis-aligned byte coincidences inside unrelated instructions.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040230B: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:65",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Aligned hits implement command-line / path parsing error paths (GetSystemDirectoryA return, bracket lookup in /C: syntax per H6). No anti-debug/anti-VM/timing logic; analyst confirms absence of such evasions in wrapper."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 33 FD FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "Exact byte sequence not present on disk.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits \u2014 pattern does not match anywhere in the PE image."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "53 FF 15 ?? ?? ?? ??",
+          "hit_count": 23,
+          "semantic_interpretation": "Identical IAT-call idiom to v1/pattern2 \u2014 'push ebx ; call [imm32]' targeting benign CRT/WIN32 APIs (_vsnprintf, LocalAlloc, GetProcAddress, internal stubs).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00402C3D: call dword ptr [0x40a288]",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:65",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Generic indirect-call plumbing; no evasion semantics. Skipping breaks normal wrapper operation rather than bypassing an evasion check."
+        }
+      ]
+    }
+  ]
+}

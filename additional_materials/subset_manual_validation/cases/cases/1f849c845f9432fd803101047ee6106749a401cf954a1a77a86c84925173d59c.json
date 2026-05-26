@@ -1,0 +1,223 @@
+{
+  "sha256": "1f849c845f9432fd803101047ee6106749a401cf954a1a77a86c84925173d59c",
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress wextract.exe SFX engine (not malware per se \u2014 carrier binary)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "SEH frames flagged by YARA",
+        "evidence": "static/10_reporting_draft.md:139 \u2014 SEH_Save/SEH_Init are compiler artifacts (__SEH_prolog4/__SEH_epilog4), not anti-debug"
+      },
+      {
+        "evasion": "INT3 overflow guard (swi(3)) in FUN_00405c9e",
+        "evidence": "static/05_behavior_hypotheses.md H7 \u2014 deliberate crash-on-overflow when CLI token exceeds 259 chars, not a debugger check"
+      },
+      {
+        "evasion": "No anti-debug/anti-VM API imports",
+        "evidence": "static/05_behavior_hypotheses.md:159-160 \u2014 no IsDebuggerPresent/CheckRemoteDebuggerPresent/NtQueryInformationProcess/timing APIs"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [],
+      "rule_verdict": "UNCONFIRMED"
+    },
+    {
+      "yar_file": "gemma3_12b_v1_iter2.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax ; je +0x12 ; push 0x5B (ASCII '[') \u2014 return value check from FUN_0040667f (character/token search helper) in the IExpress CLI switch parser (FUN_00405c9e). The '5B'/'5D' constants ('[' and ']') are delimiters for the /R:<flags> option tokenizer. Generic branch-on-zero over a string helper, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:159",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Site lies inside the documented IExpress CLI-switch parser FUN_00405c9e which scans for `[`/`]` bracket delimiters on /R:<flags>. No PEB, timing, hardware, or user-check semantics; skipping would only redirect argument parsing flow. Analyst explicitly concluded no anti-debug exists in this binary."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "`cmp eax,1 ; je +0x12 ; mov ecx,[ebp-8]` byte sequence not present in the PE image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact matches on disk; pattern is hallucinated."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "`cmp eax,0x1000 ; jb` \u2014 would have looked like a size/chunk threshold compare, but not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits in the PE image."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "Same site as gemma3_12b_v1 pattern0 \u2014 test/jz over FUN_0040667f return inside IExpress /R: bracket-delimiter tokenizer; `push 0x5B` loads '[' as the char-search argument. Generic CLI parsing branch.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:159",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Non-evasion \u2014 branch in argument-parsing state machine. Analyst ruled out anti-debug in this binary."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B CE E8 25 05 00 00",
+          "hit_count": 1,
+          "semantic_interpretation": "`mov ecx, esi ; call 0x40667f` \u2014 loading `this`/string pointer and calling the FUN_0040667f char-search helper with the ']' (0x5D) delimiter previously loaded in edx. Pure thiscall setup inside the /R: flag parser.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00406153: mov ecx, esi",
+          "analyst_citation": "static/05_behavior_hypotheses.md:159",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Function-call plumbing, not an evasion gate. Skipping the call would corrupt the argument-parsing state; no anti-debug/VM/timing/PEB semantics."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8D 95 F0 FE FF FF 89 9D F0 FE FF FF",
+          "hit_count": 2,
+          "semantic_interpretation": "`lea edx,[ebp-0x110] ; mov dword ptr [ebp-0x110], ebx` \u2014 prepares a 0x110-byte local buffer and zero-inits its first DWORD before calling FUN_00405c17 (sub-parser). Standard stack-buffer initialization at two peer sites in FUN_00405c9e.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00406087: lea edx, [ebp - 0x110]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:159",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Local-buffer setup/zero-init for a sub-parser call. No evasion semantics; skipping would leave buffer uninitialized."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax ; jz ; push 0x5B in IExpress /R: bracket tokenizer \u2014 generic branch, same site as prior rules.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:159",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "CLI switch parsing control-flow, not evasion."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8D 95 F0 FE FF FF 89 9D F0 FE FF FF",
+          "hit_count": 2,
+          "semantic_interpretation": "lea + mov to initialise 0x110-byte local buffer before a sub-parser call (FUN_00405c17). Peer compiler-generated buffer inits.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00406087: lea edx, [ebp - 0x110]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:159",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Stack-buffer setup, nothing evasive."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 33 FD FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; je near -0x2CD \u2014 a long backward jump-on-zero error path in the parser (target 0x405e83). Byte pattern not present at that offset in the image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits; although similar je-to-0x405e83 sequences occur (e.g., 0x40618A with displacement F3 FC FF FF), this exact 33-FD-FF-FF displacement is not in the binary."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v3_iter2.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic `test eax,eax ; je near rel32 ; mov eax,[ebp-4]` sequence; not present in this PE despite the wildcards.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits even with 4-byte wildcard on the displacement."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1 ; jz ; mov ecx,[ebp-8] \u2014 not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,0x1000 ; jb \u2014 not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

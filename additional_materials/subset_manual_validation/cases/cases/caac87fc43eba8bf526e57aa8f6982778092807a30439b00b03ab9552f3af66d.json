@@ -1,0 +1,79 @@
+{
+  "rules": [
+    {
+      "iteration": 0,
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "yar_file": "gemma3_12b_v1_iter0.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B FF 55 8B EC FF 75 08",
+          "hit_count": 2,
+          "semantic_interpretation": "`mov edi, edi; push ebp; mov ebp, esp; push dword ptr [ebp+8]` \u2014 the Microsoft hotpatch NOP (mov edi, edi) plus standard x86 function prologue plus first-argument push. At 0x00403E76 this is clearly the prologue of a one-argument wrapper function whose body calls into 0x403E4B and then ExitProcess. The second hit at 0x00408CD0 falls mid-instruction (disassembles differently depending on alignment) and is incidental. Neither site implements an evasion check.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00403E76: mov edi, edi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hotpatchable function prologue. Skipping these bytes in emulation would corrupt the call frame rather than bypass a check. Rule's claimed `stealth_timeout` evasion is not grounded in these instructions \u2014 no timing API, no counter, no sleep."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 AC B0 41 00 FF 75 08",
+          "hit_count": 0,
+          "semantic_interpretation": "An indirect call via IAT slot 0x41B0AC followed by `push [ebp+8]`. The target address 0x41B0AC is outside this binary's IAT range (IAT lives around 0x401000). Pattern had 0 byte-exact hits on disk.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits \u2014 pattern does not appear in the image, so no bypass can occur."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 C8 FF FF FF 59 FF 75 08",
+          "hit_count": 1,
+          "semantic_interpretation": "`call 0x403E4B; pop ecx; push dword ptr [ebp+8]` \u2014 a near CALL with -0x38 displacement to an internal cleanup/exit helper, cdecl stack cleanup (`pop ecx`), then push of the first argument in preparation for the subsequent `call dword ptr [0x4010C0]` (ExitProcess). This is the body of an exit-wrapper function, not a debugger/timing/VM check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00403E7E: call 0x403e4b",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Instructions implement cdecl call+cleanup plumbing inside an ExitProcess wrapper. Skipping the call merely alters the order of cleanup before process termination; there is no evasion predicate (no timing read, no IsDebuggerPresent comparison, no PEB access) at this site. Rule's claimed `stealth_timeout` category is not supported by the disassembly."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Unknown loader/stager (PDB: mikuj.pdb; geofenced file-staging + probable process-hollowing; compiled 2022-02-05)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (IsDebuggerPresent import + SEH-based: ThreadControl__Context, SEH_Save, SEH_Init)",
+        "evidence": "static/05_behavior_hypotheses.md:47-48; static/10_reporting_draft.md:16,49"
+      },
+      {
+        "evasion": "anti_sandbox (SleepEx delay in FileStagingEngine at 0x402A79)",
+        "evidence": "symbolic/06_hypothesis_verification.md:79; combined/combined_report.md:316"
+      },
+      {
+        "evasion": "process_check / geofencing (GetGeoInfoW + GetSystemDefaultLangID at 0x402D8D; GeoID 94 filter)",
+        "evidence": "static/10_reporting_draft.md:178; symbolic/07_symbolic_report.md:31; combined/combined_report.md:286"
+      },
+      {
+        "evasion": "timing_check (T1497.003 virtualization evasion via timing)",
+        "evidence": "symbolic/06_hypothesis_verification.md:85"
+      },
+      {
+        "evasion": "obfuscation (T1027.005 stack strings at 0x402EEC; FLOSS-decoded VirtualProtect)",
+        "evidence": "static/05_behavior_hypotheses.md; static/10_reporting_draft.md:16"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "caac87fc43eba8bf526e57aa8f6982778092807a30439b00b03ab9552f3af66d"
+}

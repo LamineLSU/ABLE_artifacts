@@ -1,0 +1,171 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax, eax ; je +0x12 ; push 0x5b \u2014 checks return value of FUN_0040667f (likely a strchr-style scanner for character '[' 0x5b) inside the switch/IExpress path-parsing routine near 0x406170. Follow-up checks for ']' (0x5d) appear in the same basic block. No timing, PEB, or environment query involved.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:337",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is a string-character search result check inside IExpress command-line parsing. The analyst documented no anti-debug/anti-vm finding at 0x00406170 range; sample is a wextract.exe SFX shell. Skipping this branch would only perturb parser control flow, not bypass an evasion gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Generic 'test eax, eax ; je rel32' pattern \u2014 a zero-result error branch. The 36 hits include sites right after OpenProcessToken, GetFileVersionInfoSizeA, GlobalAlloc, GlobalLock, and various internal calls. These are standard MSVC error-handling forks, not evasion gates.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:98",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The hits land on ordinary API-return error checks (version info, global allocator, token query). The analyst explicitly rules out process enumeration and timing evasion; nothing here reads PEB, time counters, or queries VM/debugger artifacts."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`call dword ptr [IAT slot]` \u2014 ordinary indirect-call-through-IAT thunk. Hits span _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, GetSystemDirectoryA, GetDesktopWindow, etc. These are mundane import calls, not a dynamic resolver or anti-analysis probe.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:192",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches every IAT call in the binary (64 hits is larger than the entire import thunk table usage). Skipping an IAT call could crash the shell but would not 'bypass' an evasion; none of the hit sites hold anti-analysis semantics."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 ?? ?? ?? ??",
+          "hit_count": 5,
+          "semantic_interpretation": "`test eax, eax ; je +0x12 ; <2 wild bytes>` \u2014 zero-check-and-skip pattern. Concrete hits are after GetSystemDirectoryA at 0x40230B (copy-path-on-success idiom) and inside the string parser at 0x406150/0x40617A. Other hits fall inside mis-aligned disassembly regions (not real instruction boundaries).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040230B: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:125",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All boundary-aligned hits are success/failure forks after benign API calls (GetSystemDirectoryA) or string scanners. No evasion check is gated by these tests according to the analyst report."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Duplicate of v0/iter1's pattern1 \u2014 generic zero-test near-jump error handler appearing after OpenProcessToken, version/info queries, GlobalAlloc, GlobalLock, etc.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00402935: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:98",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same reasoning as rule1/pattern1 \u2014 ordinary API error-branching inside wextract's installer/version paths, no anti-analysis semantics."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ??",
+          "hit_count": 33,
+          "semantic_interpretation": "`mov ecx, esi ; call rel32` \u2014 classic MSVC __thiscall method invocation where `esi` holds the object pointer. Hits (e.g., 0x401A2C, 0x401BCA, 0x401D76) appear in the IExpress command-parsing and dialog code paths; callees are internal helpers FUN_4043d0, FUN_4066c8, FUN_40658a.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401A2C: mov ecx, esi",
+          "analyst_citation": "static/05_behavior_hypotheses.md:89",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is an architectural idiom for C++ thiscall dispatch; it has no evasion meaning. The patched skip would corrupt object-method dispatch rather than bypass any anti-sandbox logic."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B",
+          "hit_count": 1,
+          "semantic_interpretation": "Same single hit as rule1/pattern0 at 0x0040617A \u2014 `test eax, eax ; je 0x406190 ; push 0x5b` inside the '[' / ']' character-scanner pair in IExpress switch parsing.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:337",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same character-presence check in IExpress argument parsing. No evasion gate present; skipping just changes parser branching."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "0F 84 33 FD FF FF",
+          "hit_count": 1,
+          "semantic_interpretation": "`je 0x405e83` at 0x0040614A \u2014 backward conditional jump taken when the preceding `sub ecx, edx` produces zero, i.e. empty-string check after an inline strlen loop (`8A 01 / 41 / 84 C0 / 75 F9 / 2B CA`). Branches to a common error/cleanup block.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x0040614A: je 0x405e83",
+          "analyst_citation": "static/10_reporting_draft.md:125",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Inline strlen followed by empty-string guard \u2014 typical libc-style string handling. No anti-analysis semantics; the callee FUN_40667f is a character scanner, not an evasion probe."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Identical to rule1/pattern2 \u2014 matches every single IAT indirect call in the PE. Includes imports for msvcrt, KERNEL32 (LoadLibraryA, GetProcAddress, GetLastError), ADVAPI32 (AllocateAndInitializeSid, OpenProcessToken), USER32, VERSION.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:192",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "An un-targeted mask of all IAT call thunks. With 64 matches across unrelated APIs, this cannot be a precise evasion-skip primitive; it is a wildcarded byte pattern that covers normal Windows API usage."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft wextract.exe IExpress SFX shell (benign installer carrier; any malicious capability would reside in the embedded cabinet payload)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "Anti-debug candidate disproven \u2014 FUN_00407155 suspected as IsDebuggerPresent/NtQueryInformationProcess check but confirmed as MSVC _security_init_cookie (stack-canary init)",
+        "evidence": "symbolic/07_symbolic_report.md:14 \u2014 `FUN_00407155` is `_security_init_cookie` (MSVC stack canary init), not an anti-debug function"
+      },
+      {
+        "evasion": "Timing/anti-debug candidate disproven \u2014 Sleep(1000) spin-wait in FUN_00406a60 is a race-condition singleton guard, not a timing-based anti-debug primitive",
+        "evidence": "static/10_reporting_draft.md:337 \u2014 `Sleep(1000)` spin-wait | `FUN_00406a60` singleton gate | Race-condition guard, not timing anti-debug"
+      },
+      {
+        "evasion": "Process-enumeration / analysis-tool-discovery candidate disproven \u2014 capa 'Analysis Tool Discovery' hit is a false positive from an admin SID lookup (AllocateAndInitializeSid), no CreateToolhelp32Snapshot / process iteration present",
+        "evidence": "combined/combined_report.md:485 \u2014 The capa 'Analysis Tool Discovery' hit is a false positive from an admin SID check, not process enumeration"
+      },
+      {
+        "evasion": "SEH prologue/epilogue around FUN_00407155 flagged as possible low-confidence anti-debug signal, concluded benign MSVC SEH boilerplate",
+        "evidence": "static/10_reporting_draft.md:89 \u2014 is a race-condition guard, not a timing-based anti-debug primitive"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "71e499ce826b286a667466a0f33ad9ae2b5598a853c759a7357014e6365bd223"
+}

@@ -1,0 +1,53 @@
+{
+  "sha256": "caf42d835224609c61dcc1b6ddfcf517e47088e750ee67b16508c4fb2fdc5e6b",
+  "sample_assessment": {
+    "malware_family": "Borland Delphi spyware / keylogger (screen capture + keylog + XOR staging)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug / timing (GetTickCount + Sleep)",
+        "evidence": "static/05_behavior_hypotheses.md:58-67 H4 Anti-Debug via Timing"
+      },
+      {
+        "evasion": "dynamic API loading for evasion (LoadLibrary + GetProcAddress pairs)",
+        "evidence": "static/05_behavior_hypotheses.md H5 Dynamic API Loading"
+      },
+      {
+        "evasion": "falsified compile timestamp (1992-06-19)",
+        "evidence": "static/10_reporting_draft.md Executive Summary \u2014 falsified compile timestamp"
+      },
+      {
+        "evasion": "hidden window / stealth GUI (ShowWindow SW_HIDE)",
+        "evidence": "static/05_behavior_hypotheses.md H3 Hidden Window"
+      },
+      {
+        "evasion": "PE overlay contains embedded config/payload",
+        "evidence": "static/05_behavior_hypotheses.md H6 PE Overlay"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v2_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "$a",
+          "raw_bytes": "6A 00 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "push 0 ; call rel32 \u2014 a generic 'call a function with a single NULL first pushed argument' sequence. The rule claims this targets ExitProcess, but the E8 opcode is a PC-relative direct CALL and the displacement is fully wildcarded, so this byte pattern matches any push-null-then-call site. In a Delphi VCL 32-bit PE this occurs everywhere (VCL thunks, CreateFileA lpSecurityAttributes=NULL, CreateThread, many RTL helpers). It has no semantic linkage to ExitProcess specifically and does not correspond to any anti-analysis check documented by the analyst pipeline (H4 timing uses GetTickCount, not a bare push 0; call).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "push 0 ; call rel32 (generic 'push NULL ; direct CALL' thunk sequence \u2014 evidence block did not provide a VA anchor)",
+          "analyst_citation": "static/05_behavior_hypotheses.md:58",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The pattern 6A 00 E8 ?? ?? ?? ?? is the textbook generic 'push NULL ; direct CALL' idiom. It is not an anti-debug/anti-VM/timing/opaque-predicate check and it is not tied to ExitProcess (which in a Delphi PE is typically reached via an indirect FF 15 IAT call, not a direct E8 rel32). A CAPE skip on the first such hit would perturb an arbitrary API call rather than defeat a real evasion. The analyst pipeline did not flag any ExitProcess-based evasion, and the H4 timing hypothesis it did flag is not implemented by this byte pattern. Therefore the only pattern in this rule is control-flow-only, making the rule ALL_FALSE."
+        }
+      ]
+    }
+  ]
+}

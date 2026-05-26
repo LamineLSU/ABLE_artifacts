@@ -1,0 +1,119 @@
+{
+  "sha256": "37a481250fba32a58cb9edce695ca8e79871bce31048b139bb5562e7bc5d6263",
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress WExtract self-extracting archive (SFX dropper shell; embedded CAB payload unclassified)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (explicitly absent)",
+        "evidence": "static/05_behavior_hypotheses.md:69 \u2014 'No timing-based anti-debug, no IsDebuggerPresent, no timing loop'; static/10_reporting_draft.md:236-245 \u2014 SEH is compiler-generated, not anti-debug."
+      },
+      {
+        "evasion": "process_check (target enumeration, not evasion)",
+        "evidence": "symbolic/06_hypothesis_verification.md:104 \u2014 Module32FirstW @ 0x404bc2 used for injection target enumeration."
+      },
+      {
+        "evasion": "anti_vm (WMI VideoController string reference)",
+        "evidence": "symbolic/06_hypothesis_verification.md:171 \u2014 'SELECT * FROM Win32_VideoController -- GPU model (VM detection indicator)'"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 5A 8B CE",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; jz +0x12 ; pop edx ; mov ecx,esi \u2014 a generic null-check and short forward branch. Not present in this image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact matches on disk. Pattern does not exist in the binary, so the skip action cannot bypass anything."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic 32-bit `call dword ptr [imm32]` \u2014 any indirect call through the IAT. All observed hits are legitimate IAT-mediated API calls (_vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, LookupAccountSidW) inside an MSVC-compiled IExpress wextract stub.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "symbolic/02_symbolic_execution.md:63",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches every `call [IAT]` instruction (64 hits). Skipping these indiscriminately would disable every Win32 API call in the binary. None of the visited hits implement an evasion check \u2014 they are normal import-dispatch plumbing for an IExpress SFX. The analyst explicitly states there is no IsDebuggerPresent/timing/anti-VM logic in this stub (static/05_behavior_hypotheses.md:69; static/10_reporting_draft.md:236-245)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 33 FD FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; jz rel32 (-0x2CD) \u2014 null-check with a large backwards conditional jump. Not present in this image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact matches on disk. Pattern does not exist in the binary."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 25 05",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; jz +0x12 ; push 0x5B ; pop edx ; mov ecx,esi ; call rel32 \u2014 a specific MSVC-runtime-style error-check-and-call sequence. Not present in this image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact matches on disk."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic 32-bit `call dword ptr [imm32]` \u2014 any IAT-dispatched API call. Observed hits target _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, LookupAccountSidW \u2014 the normal wextract import surface, not evasion checks.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040182C: call dword ptr [0x40a09c]",
+          "analyst_citation": "static/10_reporting_draft.md:236",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Identical overly-generic IAT-call pattern; skipping would break all Win32 dispatch. Analyst's IExpress triage explicitly rules out anti-debug/anti-VM/timing in this stub (static/05_behavior_hypotheses.md:69). The 'anti_vm'/'process_check' mentions in the symbolic reports refer to strings/imports tied to separate contexts (WMI VideoController query, Module32FirstW enumeration), none of which are reached via these matched call sites."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 33 FD FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; jz rel32 (-0x2CD) \u2014 null-check with large backwards jump.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact matches on disk."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ]
+}

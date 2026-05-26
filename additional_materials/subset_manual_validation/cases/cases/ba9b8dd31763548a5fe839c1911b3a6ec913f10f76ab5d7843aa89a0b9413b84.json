@@ -1,0 +1,207 @@
+{
+  "sha256": "ba9b8dd31763548a5fe839c1911b3a6ec913f10f76ab5d7843aa89a0b9413b84",
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress SFX (wextract.exe) \u2014 unsigned variant, no confirmed evasion checks",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "SEH abuse (dismissed \u2014 compiler-generated __SEH_prolog4)",
+        "evidence": "static/10_reporting_draft.md:139"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "gemma3_12b_v3_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 25 05 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; je +12; push 0x5B; pop edx; mov ecx,esi; call \u2014 looks like a character-search ('[' = 0x5B) helper, but no bytes match the on-disk image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact matches in the binary; pattern cannot be in effect."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "A1 88 85 B9 00 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "mov eax,[0x00B98588]; test eax,eax; je rel32 \u2014 a global-pointer nullness test, but address 0x00B98588 is outside this image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "No hits on disk."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic indirect call through an IAT thunk (`call dword ptr [0x40aXXX]`). Concrete hits target msvcrt!_vsnprintf, kernel32!LoadLibraryA, kernel32!GetProcAddress, advapi32!AllocateAndInitializeSid \u2014 all ordinary installer plumbing, not evasion checks.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]   [IAT: msvcrt.dll!_vsnprintf]",
+          "analyst_citation": "static/10_reporting_draft.md:139",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "FF 15 with full wildcarding matches every IAT call in the binary. The disassembled targets are standard wextract.exe API calls (vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid). No timing/anti-debug/anti-VM semantics. Skipping these calls would just break the installer, not bypass an evasion gate."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v0_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; je +0x12; mov ecx,[ebp-8] \u2014 generic null-check + local-var reload; not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 04",
+          "hit_count": 1,
+          "semantic_interpretation": "Direct near-call followed by `add esp,4` \u2014 cdecl cleanup of a single 4-byte arg. At 0x004070A1 the prologue pushes 0x400000 (the image base) and calls 0x407120, then tests eax and branches. This is a PE-header / self-parsing helper for the self-extractor (consistent with capa's 'parse PE header' finding), not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x004070A1: call 0x407120",
+          "analyst_citation": "static/10_reporting_draft.md:139",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit; the callee operates on the loaded image base as a data pointer (PE-export resolution per capa), not a timing/debug/VM probe. Skipping the call just skips PE parsing, which is control-flow perturbation."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Indirect IAT call \u2014 wholly generic; same sites as the other rules (vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, etc.).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]   [IAT: KERNEL32.dll!LoadLibraryA]",
+          "analyst_citation": "static/10_reporting_draft.md:139",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same reasoning as rule 1 pattern2 \u2014 indiscriminate IAT-call match, no evasion semantics."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "0F 84 33 FD FF FF",
+          "hit_count": 1,
+          "semantic_interpretation": "Long `je 0x405e83` back-edge. The surrounding block is a strlen-style loop (`mov al,[ecx]; inc ecx; test al,al; jne`; `sub ecx,edx`) followed by a branch if the computed length is zero, then a probe for '[' (push 0x5B) / ']' (push 0x5D) \u2014 classic IExpress config/path-parser, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x0040614A: je 0x405e83",
+          "analyst_citation": "static/10_reporting_draft.md:139",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The je back-edges to a string-parser re-entry point after computing a substring length and then character-scanning for '[' / ']' \u2014 this is argument/path tokenization, not anti-analysis."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 33 FD FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; long je \u2014 prefix not present in the image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Indirect IAT call \u2014 generic.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x0040182C: call dword ptr [0x40a09c]   [IAT: KERNEL32.dll!GetProcAddress]",
+          "analyst_citation": "static/10_reporting_draft.md:139",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same generic IAT-call pattern; not evasion."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 25 05 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; je +12; push '['; pop edx; mov ecx,esi; call \u2014 would be a character-scan helper, but absent.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 33 FD FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "test + long je; absent.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "(no hits)",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic indirect IAT call \u2014 same 64 sites as the other rules.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00401855: call dword ptr [0x40a024]   [IAT: ADVAPI32.dll!AllocateAndInitializeSid]",
+          "analyst_citation": "static/10_reporting_draft.md:139",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Non-specific IAT call instruction; wextract.exe routine, not an evasion gate."
+        }
+      ]
+    }
+  ]
+}

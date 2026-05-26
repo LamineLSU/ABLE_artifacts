@@ -1,0 +1,127 @@
+{
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [],
+      "rule_verdict": "UNCONFIRMED"
+    },
+    {
+      "yar_file": "llama3.1_8b_v0_iter1.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic `test eax, eax ; je rel8` error-check idiom emitted by MSVC after every Win32 API call / helper function. Examined hit sites are all return-value checks for IAT calls (GetProcAddress@0x401835, AllocateAndInitializeSid@0x40185B, GetTokenInformation@0x40194A) or length bounds checks in a _vsnprintf wrapper (0x401729).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00401835: test eax, eax",
+          "analyst_citation": "static/10_reporting_draft.md:199",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 hits scattered across every compiler-emitted error handler. Surrounding disasm is standard MSVC x86 after-call check + short branch; no evasion API (no IsDebuggerPresent, no timing, no PEB, no CPUID). Skipping would just force the success path on arbitrary IAT calls \u2014 perturbs flow, does not bypass an evasion gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF D0 8B 45 FC 83 F8 01",
+          "hit_count": 0,
+          "semantic_interpretation": "`call eax ; mov eax,[ebp-4] ; cmp eax,1` \u2014 typical indirect-call-then-flag-check. Not present in the on-disk image.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe reports 0 hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? 8B CE",
+          "hit_count": 5,
+          "semantic_interpretation": "`call rel32 ; mov ecx, esi` \u2014 a direct relative call followed by reloading the `this` pointer / first arg into ecx. All five hits are ordinary internal helper invocations (e.g. call 0x40171e @ 0x402213 immediately before RegSetValueExA; call 0x401680 @ 0x405528 before CreateDirectoryA).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00402213: call 0x40171e",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern matches any direct call whose continuation reloads ecx \u2014 an extremely common __thiscall sequence. None of the five sites show debug/VM/timing API context; they precede benign registry/directory operations belonging to the WExtract extractor. Skipping would just suppress internal calls."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "llama3.1_8b_v3_iter2.yar",
+      "model": "llama3.1_8b",
+      "prompt_version": "v3",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Generic `test eax,eax ; je rel32` \u2014 same error-check pattern as v0/pattern0 but with a long-form conditional jump. Hits immediately follow OpenProcessToken (0x4018F8), GetFileVersionInfoSizeA (0x40294D), internal helper calls (0x402935, 0x402578 `test ax,ax`), etc.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:126",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All five shown sites are standard WinAPI return-value checks inside the IExpress token/version path (privilege escalation for SeShutdownPrivilege \u2014 legitimate IExpress reboot flow, documented by analyst as NOT anti-debug). No debugger, VM, timing or sandbox signal is gated by these jumps."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "`cmp eax,1 ; je +0x12 ; mov ecx,[ebp-8]` \u2014 looks like a specific return-code dispatch. Not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe reports 0 hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "`cmp eax, 0x1000 ; jb rel32` \u2014 could be a size/threshold compare, possibly a heap-allocation bounds test. Not present.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe reports 0 hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft WExtract / IExpress self-extracting dropper (wextract.pdb)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (downgraded \u2014 SEH_Save/SEH_Init YARA matches are compiler-generated __SEH_prolog4/__SEH_epilog4 in CRT stub FUN_00406a60, not intentional anti-debug)",
+        "evidence": "static/10_reporting_draft.md:199; static/05_behavior_hypotheses.md:121,126,130"
+      },
+      {
+        "evasion": "process_check (capa B0013.001 'reference analysis tools strings' \u2014 refuted: no OllyDbg/x64dbg/IDA/Wireshark strings present)",
+        "evidence": "symbolic/06_hypothesis_verification.md:106; static/05_behavior_hypotheses.md:131"
+      },
+      {
+        "evasion": "anti_vm (explicitly refuted \u2014 no timing checks, VM detection, or debugger-detection APIs in the function set)",
+        "evidence": "symbolic/06_hypothesis_verification.md:107"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "4d7a067cff321b8bb69e94bda9209780b697797a3f604eedb0d4a9544d1ca7f2"
+}

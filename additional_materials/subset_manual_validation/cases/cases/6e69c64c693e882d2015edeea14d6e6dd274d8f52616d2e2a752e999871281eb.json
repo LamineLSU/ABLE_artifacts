@@ -1,0 +1,79 @@
+{
+  "sha256": "6e69c64c693e882d2015edeea14d6e6dd274d8f52616d2e2a752e999871281eb",
+  "sample_assessment": {
+    "malware_family": "devildance.exe TEA-decrypting dropper/loader (PakistanFood)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug via IsDebuggerPresent + SetCriticalSectionSpinCount(0)",
+        "evidence": "static/05_behavior_hypotheses.md:30-32"
+      },
+      {
+        "evasion": "timing_check / CPU-spin delay (~38M iterations)",
+        "evidence": "static/05_behavior_hypotheses.md:31; symbolic/06_hypothesis_verification.md:34"
+      },
+      {
+        "evasion": "anti_sandbox timing baseline (GetTickCount/QueryPerformanceCounter)",
+        "evidence": "static/05_behavior_hypotheses.md:65; symbolic/07_symbolic_report.md:30"
+      },
+      {
+        "evasion": "geo-fence/locale fingerprinting (GetLocaleInfoA @ 0x404e7e)",
+        "evidence": "static/05_behavior_hypotheses.md:64; static/10_reporting_draft.md:223"
+      },
+      {
+        "evasion": "OS version fingerprinting (GetVersionExA / VerifyVersionInfoW)",
+        "evidence": "static/05_behavior_hypotheses.md:62"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ?? 59",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic `call rel32 ; pop ecx` \u2014 the standard cdecl single-argument stack cleanup pattern. It appears everywhere a function with one pushed dword is invoked (e.g., 0x00404606 before a string routine, 0x0040612C before a helper). Not tied to any evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00404606: call 0x4074a5",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 hits scattered through normal CRT/glue code. Skipping the CALL+POP would corrupt the stack, not bypass any evasion gate. No analyst citation ties any of these VAs to an anti-analysis check."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "55 8B EC FF 75 08",
+          "hit_count": 3,
+          "semantic_interpretation": "Classic MSVC function prologue: `push ebp ; mov ebp,esp ; push dword ptr [ebp+8]` \u2014 setup of a stack frame and immediate push of the first argument. At 0x00408456 this prologue precedes a DeleteFileA IAT call, at 0x00409D30 it precedes an internal helper, at 0x0040D4DF it precedes ExitProcess. None of these are evasion checks.",
+          "targets_evasion": "none_function_epilogue",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00408456: push ebp",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Byte sequence is pure function prologue plumbing. Three hits, none in an anti-analysis context per the report. Skipping the prologue would break the frame but does not defeat any documented evasion (DeleteFileA/ExitProcess wrappers are file-staging & termination, not evasion gates)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic indirect call via memory operand \u2014 the canonical `call dword ptr [IAT]` used by every imported API call in the binary. Hits land on GetModuleHandleA, GetLocaleInfoA, CreateFileMappingW, OpenEventW, GetCurrentProcess, DeleteFileA, ExitProcess, GetVersionExA etc. While one hit (0x00404E7E \u2192 GetLocaleInfoA) is referenced by the analyst as part of a geo-fence fingerprint, the pattern itself cannot discriminate evasion calls from ordinary imports.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00404E7E: call dword ptr [0x401040]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:64",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "The 6-byte opcode is a universal IAT-call encoding with 64 hits covering unrelated benign APIs. Although one of the matched VAs coincides with an analyst-cited locale/geo-fence call (already documented in the manual pipeline), `ABLE`-style skip-action on this opcode would indiscriminately skip every imported call \u2014 perturbing control flow rather than surgically bypassing an evasion check. Classified as generic IAT plumbing."
+        }
+      ]
+    }
+  ]
+}

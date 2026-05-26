@@ -1,0 +1,267 @@
+{
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v2_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic test-eax / jz-near / mov eax,[ebp+disp] sequence \u2014 pattern not found in binary image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits in the .text section; the bytes would only ever match a generic post-call null check and wouldn't constitute an evasion anyway."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push <imm>; pop edx; mov ecx,esi; call helper; test eax,eax \u2014 all six hits push ASCII punctuation (0x2e '.', 0x5b '[', 0x5d ']') and call a string-search helper (strchr-style at 0x4066c8/0x40667f). This is CLI/path character parsing inside the WExtract command-line dispatcher, not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00406150: push 0x5b",
+          "analyst_citation": "static/05_behavior_hypotheses.md:58",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Each hit sits inside the WExtract CLI/path parser (FUN_00405c9e-family). Pushing '.' / '[' / ']' as immediates, popping into edx and calling strchr-like helpers is benign argument tokenisation \u2014 skipping the JZs would only perturb option parsing, not bypass any anti-analysis guard. Analyst already documents this as the CLI parser."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "64 A1 30 00 00 00 00 00 74 01 5A 8B CC ??",
+          "hit_count": 0,
+          "semantic_interpretation": "fs:[0x30] PEB read followed by a 1-byte jz \u2014 classic BeingDebugged/PEB anti-debug probe, but the bytes never appear in the image.",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern targets a plausible anti-debug idiom but has zero hits on disk; no PEB read at fs:[0x30] exists in this WExtract-derived binary."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic test/jz-near/load-local \u2014 not present in binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits; even if present the sequence is a generic branch shape, not an evasion check."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call helper; cdecl stack fixup; test/jz-near \u2014 generic post-call null check, not in binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits in the .text section."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 40 E1 03 00 FF 75 08 ?? FF 15 40 E1 03 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Two indirect calls through IAT at 0x0003E140 with a pushed arg \u2014 addresses do not correspond to this binary's IAT (which is at 0x40A000-0x40A2xx).",
+          "targets_evasion": "none_iat_call",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hard-coded IAT pointer 0x003E140 is clearly not in this image (image base 0x00400000, IAT starts at 0x0040A000). Pattern references a completely different binary's address space."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v1_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "`call dword ptr [imm32]` \u2014 a plain indirect IAT call. The observed hits dispatch to msvcrt._vsnprintf, KERNEL32.LoadLibraryA, KERNEL32.GetProcAddress, ADVAPI32.AllocateAndInitializeSid, etc. These are ordinary imported-API invocations, not evasion primitives.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 97,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "static/05_behavior_hypotheses.md:87",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "`FF 15 ?? ?? ?? ??` is the x86 encoding of *every* IAT call in the image; 64 hits confirm it matches generic imported-call plumbing (vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid). Skipping these would merely disable normal API use and crash the program; it does not bypass an evasion gate."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? FA FF FF 85 C0 0F 84 ?? FD FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "Call back ~1.5 KiB, test eax, jz back ~700 bytes \u2014 generic helper-check idiom; not in binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern has zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 53 68 ?? ?? ?? 01 33 C9 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "push imm8; push ebx; push imm32 with high byte 0x01 (=> constant pool at ~0x01xxxxxx); xor ecx,ecx; call \u2014 references an address far outside this image's 0x00400000-0x0048Dxxx range.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The `?? ?? ?? 01` high byte forces an address above 0x01000000 which does not exist in this image \u2014 pattern was clearly copied from a different sample."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v2_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "6A 5B 5A 8B CE E8 25 05 00 00",
+          "hit_count": 1,
+          "semantic_interpretation": "push 0x5b ('['); pop edx; mov ecx,esi; call 0x40667f \u2014 hand-written strchr call looking for '[' in a string (followed at 0x40615A by test/je to 0x406170 where the paired ']' search happens). This is bracket-expression / path-token parsing in the WExtract CLI dispatcher, not an evasion.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00406150: push 0x5b",
+          "analyst_citation": "static/05_behavior_hypotheses.md:58",
+          "manual_pipeline_found_this_evasion": true,
+          "reasoning": "Lone site inside the CLI/path parser searches for '[' then ']' \u2014 a token scan, not a debugger/VM/sandbox probe. Bypassing the JZ would make the parser take the no-bracket branch, which does not unblock any gated malicious functionality."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Same generic null-check/branch/local-load sequence as seen in other rules \u2014 absent from this binary.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "Generic `call helper; cdecl cleanup; test; jz-near` \u2014 not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 95,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 25 05 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Extended variant of the bracket-parser idiom (adds the preceding test/je-0x12 guard). Would have matched only if the previous test/je short-form was present, but binary uses different preceding bytes.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero exact hits \u2014 the adjacent site at 0x40614A uses a 6-byte `0F 84` long jz (not the required `74 12` short-form), so the longer literal fails to match."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 85 F0 FE FF FF 8B CE E8 74 FA FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; jz near; mov eax,[ebp-0x110]; mov ecx,esi; call back ~1.5 KiB \u2014 derived from CLI parser vicinity but literal bytes do not appear.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 92,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Even if matched, the opcodes describe generic post-helper branching inside the option parser, not an evasion gate."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "83 F8 01 74 12 6A 40 53 68 40 11 2F 01 33 C9 E8 4B 17 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1; je +0x12; push 0x40; push ebx; push 0x012F1140; xor ecx,ecx; call \u2014 hard-coded constant 0x012F1140 lives well outside this image's address range.",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Hard-coded absolute `0x012F1140` cannot exist in a binary with image base 0x00400000 and sections ending at ~0x48Dxxx. Pattern is not applicable to this sample."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress/WExtract self-extracting archive (weaponised; unsigned 2022-05-24 rebuild of MS wextract.exe, likely dropper)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_sandbox (process/tool-name discovery per capa B0013.001)",
+        "evidence": "static/05_behavior_hypotheses.md:102; symbolic/06_hypothesis_verification.md:97"
+      },
+      {
+        "evasion": "anti_debug via SEH (SEH_Save + SEH_Init YARA matches)",
+        "evidence": "static/05_behavior_hypotheses.md:107"
+      },
+      {
+        "evasion": "timing / spin-wait single-instance guard around DAT_004088ac (dual use as race-condition sandbox defeat)",
+        "evidence": "static/05_behavior_hypotheses.md:109; symbolic/06_hypothesis_verification.md:110"
+      },
+      {
+        "evasion": "anti_vm via g_408128 guard in sub_4018a3 (dual admin/VM check)",
+        "evidence": "symbolic/06_hypothesis_verification.md:107"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "e68a8a2f89159710896291473b1f51b16968d9066bb621a43a858ef4e0c7291a"
+}

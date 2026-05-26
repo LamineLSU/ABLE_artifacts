@@ -1,0 +1,63 @@
+{
+  "rules": [
+    {
+      "iteration": 1,
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "Tests result of call to FUN_0040667f, conditionally skips next block; then pushes constant 0x5B (ASCII '[') as 2nd argument and re-calls the same helper. This is a character/token comparison routine (likely IExpress CLI switch parsing, consistent with FUN_00405c9e parsing '/C', '/D', '/N', '/Q', '/R', '/T', '/?'). Not an evasion check.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 85,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:120",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The tested function returns a token-classification result; the subsequent push of ASCII bracket characters ('[' / ']') confirms a string parser, not a sandbox/VM/debugger check. Skipping the je just perturbs parsing flow. The wextract.pdb identity and manual H1/H2 hypotheses confirm this is IExpress CLI/INF parsing code, which contains no documented evasion logic."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "Pattern did not match any bytes in the on-disk image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits reported by the preprocessor. Cannot bypass anything that is not present in the binary."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "Generic indirect call through absolute 32-bit pointer \u2014 x86 encoding used for virtually every IAT call (`call dword ptr [IAT_slot]`). The first five sampled hits resolve to msvcrt!_vsnprintf, KERNEL32!LoadLibraryA, KERNEL32!GetProcAddress, and ADVAPI32!AllocateAndInitializeSid \u2014 benign IExpress/advapi plumbing.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 98,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "combined/combined_report.md:294",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is a 6-byte opcode for any `call [disp32]` IAT stub \u2014 64 hits confirm it indiscriminately matches every IAT call in the binary, including string-formatting, dynamic-library-resolution, and SID-allocation helpers documented as benign IExpress behavior. No targeted evasion check is implemented by this pattern; patching these bytes would simply break arbitrary imported calls, not bypass a sandbox gate. The analyst already enumerated every import (H5, H6) and found no anti-analysis API use."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress/WExtract self-extracting archive runtime (wextract.pdb) \u2014 unsigned variant; primary risk is the embedded cabinet payload, extractor itself shows no C2, no anti-debug, no anti-VM logic.",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "none_documented_genuine",
+        "evidence": "symbolic/06_hypothesis_verification.md and combined/combined_report.md list `anti_vm` and `opaque_predicate` tags but the underlying text discusses (a) WinInet/HTTP imports of an unrelated dropped component `nCe90oC.exe` and user-recon APIs, and (b) an explicit statement 'The binary is not obfuscated' \u2014 i.e. the pipeline did NOT actually find an evasion in this extractor binary."
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "ad61251bb6694d089f980c887f16802599545023965330d5277ae337d3ea1b1a"
+}

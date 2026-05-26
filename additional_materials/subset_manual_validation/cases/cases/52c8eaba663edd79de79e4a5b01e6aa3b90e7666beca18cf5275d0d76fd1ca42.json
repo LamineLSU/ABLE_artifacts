@@ -1,0 +1,67 @@
+{
+  "rules": [
+    {
+      "iteration": 1,
+      "model": "llama3.1_8b",
+      "yar_file": "llama3.1_8b_v2_iter1.yar",
+      "prompt_version": "v2",
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "Generic `test eax, eax ; je rel32` pattern. Every hit corresponds to checking the return value of a preceding call and branching on failure \u2014 e.g., after OpenProcessToken (0x4018F8), GetFileVersionInfoSizeA (0x40294D), GlobalLock, and various internal calls. This is ordinary MSVC error-handling plumbing, not an evasion gate.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:133",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 5 inspected hits are post-API-call return-value tests (OpenProcessToken, GetFileVersionInfoSizeA, etc.). No PEB read, no timing, no debugger flag, no VM artifact. The analyst explicitly notes that the only anti-analysis hypothesis (H8) was cleared \u2014 zero IsDebuggerPresent/NtQueryInformationProcess calls. Skipping these branches perturbs normal error paths, not evasion gates."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ??",
+          "hit_count": 34,
+          "semantic_interpretation": "`mov ecx, esi ; call rel32` \u2014 standard MSVC x86 thiscall invocation where `esi` holds a `this` pointer (often a CString/dialog object) and ECX is set up before the virtual/member call. Seen wrapped around LoadStringA, CompareStringA, and other UI/string helpers.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00401A2C: mov ecx, esi",
+          "analyst_citation": "static/05_behavior_hypotheses.md:58",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This is the canonical MSVC thiscall calling-convention sequence (`mov ecx, this; call member`). In the IExpress/WExtract MSVC binary this is dominated by CString/dialog member calls (e.g., near LoadStringA at 0x401A4F, CompareStringA at 0x401BE7). No evasion semantics \u2014 skipping it would corrupt method dispatch, not bypass a check."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "83 F8 01 74 12 8B",
+          "hit_count": 0,
+          "semantic_interpretation": "Literal pattern `cmp eax, 1 ; je +0x12 ; mov ...` \u2014 would indicate a constant-1 comparison followed by a short jump (could resemble a flag-check), but the exact byte sequence is absent from the on-disk image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pre-processor reports 0 hits \u2014 the exact byte sequence does not appear anywhere in the PE image, so the pattern cannot bypass anything in this binary."
+        }
+      ]
+    }
+  ],
+  "sha256": "52c8eaba663edd79de79e4a5b01e6aa3b90e7666beca18cf5275d0d76fd1ca42",
+  "sample_assessment": {
+    "malware_family": "IExpress WExtract SFX (wextract.pdb, MSVC x86, 2022-05-24) \u2014 likely benign/grey SFX wrapper; embedded cabinet payload not extracted",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_debug (ruled out)",
+        "evidence": "symbolic/07_symbolic_report.md:45 \u2014 zero IsDebuggerPresent/NtQueryInformationProcess; H8 false-positive cleared"
+      },
+      {
+        "evasion": "process_check (reference-strings only, LOW confidence)",
+        "evidence": "static/05_behavior_hypotheses.md:136 \u2014 search for hardcoded tool names in strings; no active branch-check evasion confirmed"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  }
+}

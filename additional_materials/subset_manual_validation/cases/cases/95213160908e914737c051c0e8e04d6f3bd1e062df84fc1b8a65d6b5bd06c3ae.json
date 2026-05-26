@@ -1,0 +1,163 @@
+{
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v1_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "test eax,eax followed by a short/long je. This is the canonical 'check return value of previous call/op and jump if zero' idiom. Hits land after string-format helpers, GetProcAddress, AllocateAndInitializeSid, GetTokenInformation, etc. All are generic return-value dispatch, not evasion-specific.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x00401729: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:106",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "64 hits spread across string/privilege/token routines that the analyst report attributes to standard wextract/IExpress host logic (H1, H5). No hit sits on a timing, PEB, or VM-check primitive. Skipping the je would just change which branch of a generic API return-code check is taken."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "79 89 74 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "jns rel8 + mov + je prefix; would correspond to a signed-result branch followed by a compare, but does not occur byte-exact in this image.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Binary probe reports 0 byte-exact matches on disk. No evasion can be bypassed by a pattern that never fires."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ??",
+          "hit_count": 6,
+          "semantic_interpretation": "push imm8 ; pop edx ; mov ecx,esi ; call rel32 \u2014 a compact calling-convention setup that passes a character literal in edx and a 'this' pointer in ecx to a string-scan helper (FUN_4066c8 / FUN_40667f). Observed constants are ASCII '.', '[', ']'.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "static/05_behavior_hypotheses.md:105",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Arguments are punctuation used for file-path tokenisation (dot/bracket scanners) downstream of CompareStringA. This is IExpress path parsing, not an anti-analysis check. Skipping the call only disables a string-lookup, not an evasion gate."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax ; je +0x12 ; call rel32 \u2014 a narrow opaque-predicate-like sequence. Not present byte-exact in this image.",
+          "targets_evasion": "opaque_predicate",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits reported by the pre-processor; nothing to bypass."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 15,
+          "semantic_interpretation": "mov ecx,esi ; call rel32 ; test eax,eax \u2014 a thiscall-style invocation of an internal helper followed by a return-value test. All observed sites are inside string / path-handling helpers (0x4066c8, 0x405467, 0x40597d, 0x4016b3).",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x00401BCA: mov ecx, esi",
+          "analyst_citation": "static/10_reporting_draft.md:40",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The target callees are string/container helpers used by wextract for path normalisation and CompareStringA prep \u2014 no anti-debug/anti-VM primitive. Skipping the test just alters which string-handling branch executes."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax,eax ; je rel32 \u2014 the long-form variant of the generic 'zero return = goto error handler' idiom. Hits sit after OpenProcessToken, GetFileVersionInfoSizeA, GlobalLock, etc.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:99",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "OpenProcessToken / GetTokenInformation / VERSION.dll calls are all part of H5 (privilege escalation for reboot) and wextract version-check logic that the analyst classifies as legitimate IExpress host behaviour. The pattern is a generic Win32-return-code branch and not an evasion gate."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ??",
+          "hit_count": 33,
+          "semantic_interpretation": "mov ecx,esi ; call rel32 \u2014 MSVC thiscall-style prologue to internal helpers. Hits land in LoadStringA/GetDesktopWindow message helpers and path parsers, not in evasion primitives.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00401BCA: mov ecx, esi",
+          "analyst_citation": "static/05_behavior_hypotheses.md:106",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Extremely generic thiscall invocation idiom. None of the 33 call targets shown correspond to timing, PEB, token-inspection, or VM-detection routines; they are wextract UI and path handlers."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 74 12 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax followed by double branching (je short then je long) \u2014 would look like an opaque predicate chain, but does not appear in this image.",
+          "targets_evasion": "opaque_predicate",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 100,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero byte-exact hits."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "call dword ptr [mem32] \u2014 every indirect IAT call in the binary. Hits include _vsnprintf, LoadLibraryA, GetProcAddress, AllocateAndInitializeSid, OpenProcessToken, GetTokenInformation, GetTempPathA, RemoveDirectoryA, etc.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401750: call dword ptr [0x40a27c]",
+          "analyst_citation": "static/10_reporting_draft.md:100",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "This pattern matches the universal x86 indirect-IAT-call opcode and is therefore semantically devoid. It fires on benign CRT and wextract infrastructure calls. Skipping/patching these calls does not bypass any check; it just breaks normal program behaviour."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "IExpress/wextract self-extracting archive (wextract.pdb host; embedded Cabinet payload \u2014 no confirmed malicious family identified in host code)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_vm (capa: reference anti-VM strings targeting Qemu)",
+        "evidence": "static/05_behavior_hypotheses.md:102 \u2014 classified H6 as low-confidence; strings live inside the 997 KB embedded Cabinet, not in wextract .text"
+      },
+      {
+        "evasion": "anti_debug candidate (SEH_Save / SEH_Init YARA)",
+        "evidence": "static/10_reporting_draft.md:40 and symbolic/06_hypothesis_verification.md:99 \u2014 confirmed as standard MSVC __SEH_prolog4/__SEH_epilog4 CRT wrappers, not active anti-debug"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "95213160908e914737c051c0e8e04d6f3bd1e062df84fc1b8a65d6b5bd06c3ae"
+}

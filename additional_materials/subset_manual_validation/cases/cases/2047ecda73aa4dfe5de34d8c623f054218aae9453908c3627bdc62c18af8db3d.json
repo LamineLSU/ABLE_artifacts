@@ -1,0 +1,427 @@
+{
+  "rules": [
+    {
+      "yar_file": "deepseek-r1_7b_v0_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 E9 45 F0 FE FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax followed by far je with hardcoded 4-byte offset \u2014 claimed anti-sandbox result gate, byte sequence absent",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 96,
+          "disasm_anchor": "",
+          "analyst_citation": "symbolic/07_symbolic_report.md:68",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The literal offset bytes FE F0 45 E9 do not correspond to any jump target in the .text section of this image. The claimed antisandbox_unhook check is wholly absent from the binary."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "74 07 BA 04 00 00 01 00 FF 15 2C A1 19 00",
+          "hit_count": 0,
+          "semantic_interpretation": "je+7; mov edx,0x1000004; call [0x0019A12C] \u2014 hardcoded IAT RVA references wrong image base (0x00190000 vs actual 0x00400000)",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "",
+          "analyst_citation": "symbolic/07_symbolic_report.md:68",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The literal constant 0x01000004 and IAT pointer 0x0019A12C reference a completely different image base. Pattern was generated from a different sample."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A 5B 5A 8B CE E8 25 00 00 00 50 00 00 00 00 00 85 C0",
+          "hit_count": 0,
+          "semantic_interpretation": "push '['; pop edx; mov ecx,esi; call +0x25; then five zero bytes; test eax,eax \u2014 hardcoded call displacement and trailing nulls not present",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 96,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The specific call displacement 0x25 and the trailing 50 00 00 00 00 00 byte sequence do not appear anywhere in .text. Pattern inapplicable to this binary."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v2_iter0.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 ??",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; je rel32; mov eax,[ebp+offset] \u2014 success-check then stack-frame read; zero hits despite wildcards",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "symbolic/07_symbolic_report.md:68",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The specific combination of je followed immediately by mov eax,[ebp+?] does not appear in .text after test eax,eax. Claimed antisandbox_unhook check absent."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 C4 ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "call; add esp,N; test eax,eax; je rel32 \u2014 caller stack-balanced call with result gate; zero hits",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The binary uses thiscall and cdecl conventions but the specific add esp,N immediately following the candidate calls is not present at this pattern position in .text."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push ASCII_char; pop edx; mov ecx,esi; call internal_string_helper; test return \u2014 IExpress SED directive parsing for extension ('.') and bracket ('[', ']') delimiters; no evasion",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "static/05_behavior_hypotheses.md:97",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "All 6 hits are in IExpress SED/INI parsing routines. Push values are ASCII punctuation: 0x2e ('.') at 0x401BC7 and 0x401D73, 0x5b ('[') and 0x5d (']') at 0x406150/0x40615E/0x406170. The call targets (0x4066c8, 0x40667f) are internal string-search helpers. This is delimiter scanning for cabinet/SED directive parsing, not any environment or debugger probe."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "deepseek-r1_7b_v3_iter1.yar",
+      "model": "deepseek-r1_7b",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "generic CALL rel32 \u2014 matches every direct call in .text; 64 hits covering CRT helpers, LoadLibraryA, GetProcAddress, FreeLibrary, stack-cookie check, and IExpress parsing functions",
+          "targets_evasion": "unknown",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 99,
+          "disasm_anchor": "0x004016A1: call 0x401781",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "A fully-wildcarded 5-byte call pattern provides zero evasion signal. 64 hits span every function in .text: string helpers, CRT initialisation, LoadLibraryA, GetProcAddress, FreeLibrary, security_init_cookie, and IExpress payload dispatch. Rule was reported as 'reads_self' but nothing in these sites reads the binary from disk."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "6A ?? 5A ?? ??",
+          "hit_count": 21,
+          "semantic_interpretation": "push imm8; pop edx; then two wildcard bytes \u2014 generic thiscall argument-loading idiom; 21 hits in diverse IExpress routines",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 96,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "21 hits across SED parsing, path manipulation, temp-directory handling, and switch parsing. The pattern merely captures the common x86 idiom of loading a byte constant into edx before a thiscall. No evasion semantics."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "0F 84 ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "JE rel32 first 5 bytes (truncated, missing 6th) \u2014 generic conditional branch; 64 hits spanning token check, file-attribute check, string compare, and memory allocation",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004018FA: je 0x4019c9",
+          "analyst_citation": "symbolic/06_hypothesis_verification.md:110",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "0F 84 is JE rel32 but this 5-byte truncated pattern matches every JE whose offset bytes satisfy the wildcard. The first notable hit at 0x004018FA follows OpenProcessToken \u2014 that is IExpress privilege-escalation for reboot support (hypothesis 6), not anti-debug. Analyst confirmed no anti-debug imports. All 64 hits reflect legitimate IExpress control flow."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v0_iter0.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v0",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "6A ?? 5A 8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 6,
+          "semantic_interpretation": "push ASCII_char; pop edx; mov ecx,esi; call string_helper; test return \u2014 identical to deepseek-r1_7b_v2_iter0 pattern2; IExpress SED bracket/extension parsing",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 93,
+          "disasm_anchor": "0x00401BC7: push 0x2e",
+          "analyst_citation": "static/05_behavior_hypotheses.md:97",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same 6 sites as deepseek-r1_7b_v2_iter0 pattern2. Push values are ASCII '.', '[', ']' used to scan SED directive text. Call targets are internal string-search helpers. No environmental or debugger probe; rule claimed physical_drive_access/enumerates_physical_drives which have no foothold in these instructions."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 83 F8 ?? 74 ?? 8B 40 68",
+          "hit_count": 0,
+          "semantic_interpretation": "call; cmp eax,N; je; mov eax,[eax+0x68] \u2014 would access PEB+0x68 (NtGlobalFlag) after a function; classic anti-debug check, but not present in binary",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 94,
+          "disasm_anchor": "",
+          "analyst_citation": "symbolic/07_symbolic_report.md:68",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The [eax+0x68] dereference after a cmp/je gate is the canonical NtGlobalFlag PEB anti-debug probe. Analyst pipeline explicitly confirmed no such sequence: no anti-debug APIs imported and symbolic analysis found no PEB reads for debugger detection (hypothesis 7 refuted)."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "64 A1 ?? ?? ?? ?? 8B 40 68 C1 E8 08 A8 01",
+          "hit_count": 0,
+          "semantic_interpretation": "mov eax,fs:[addr]; mov eax,[eax+0x68]; shr eax,8; test al,1 \u2014 direct PEB NtGlobalFlag heap-flags anti-debug check via FS segment; not present",
+          "targets_evasion": "anti_debug",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 98,
+          "disasm_anchor": "",
+          "analyst_citation": "symbolic/07_symbolic_report.md:68",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. This is the canonical FS:[0x30]+NtGlobalFlag (0x68)+heap-flags shift sequence for debugger detection. Analyst pipeline refuted anti-debug conclusively: no such sequence, no anti-debug API imports, no PEB reads for debug detection. The binary is a legitimate wextract.exe shell."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "gemma3_12b_v3_iter1.yar",
+      "model": "gemma3_12b",
+      "prompt_version": "v3",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ?? 8B 45 FC",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax,eax; je rel32; mov eax,[ebp-4] \u2014 success check then read local variable at [ebp-4]; zero hits",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 90,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The specific combination of je followed immediately by mov eax,[ebp-4] does not appear in .text. Rule claimed physical_drive_access but this byte sequence is absent."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "83 F8 01 74 12 8B 4D F8",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,1; je +18; mov ecx,[ebp-8] \u2014 literal comparison to 1 then local-variable load; exact byte sequence absent",
+          "targets_evasion": "anti_sandbox",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 91,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The exact byte sequence 83 F8 01 74 12 8B 4D F8 does not occur in the binary's .text section."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "3D 00 10 00 00 0F 82",
+          "hit_count": 0,
+          "semantic_interpretation": "cmp eax,0x1000; jb rel32 \u2014 size or allocation threshold check; not present",
+          "targets_evasion": "memory_check",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 91,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. A comparison to 0x1000 followed by jb does not appear in the binary. No memory-size gating logic of this form is documented or found."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "50 FF 15 ?? ?? ?? ?? 53",
+          "hit_count": 1,
+          "semantic_interpretation": "push eax (event handle); call [CloseHandle]; push ebx \u2014 handle cleanup immediately before ExitProcess; program exit sequence, not evasion",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 92,
+          "disasm_anchor": "0x004061F0: push eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit at 0x004061F0: push eax (event handle loaded from 0x408588), call [CloseHandle], push ebx (0), call [ExitProcess]. Standard program exit teardown. Rule claimed packer_entropy/static_pe_pdbpath \u2014 neither relates to this instruction sequence."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax; je +18; push 0x5b ('[') \u2014 check if ']' char was found, branch if yes, else search for '['; IExpress SED section-bracket delimiter parsing",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 94,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:97",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Single hit at 0x0040617A. Preceding code calls 0x40667f to search for ']' (0x5d) in a string; test checks if found; je skips; then push 0x5b to search for '['. This is [Section] bracket parsing in IExpress SED/INI directives. No environmental probe."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "8B CE E8 ?? ?? ?? ?? 85 C0",
+          "hit_count": 15,
+          "semantic_interpretation": "mov ecx,esi; call internal_fn; test eax,eax \u2014 generic thiscall dispatch with success check; 15 hits in diverse IExpress routines",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x00401BCA: mov ecx, esi",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "15 hits across SED directive parsing, path building, temp-directory management, cabinet extraction dispatch, string comparison, and directory removal. Standard x86 thiscall setup idiom (ecx = 'this'). No evasion semantics at any of the 15 sites."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v1_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v1",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax; je +18; push '['; pop edx; mov ecx,esi; call string_search \u2014 extended match of IExpress SED section-bracket parsing; same site as qwen3_latest_v0_iter1 pattern1",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 94,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:97",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Identical single hit at 0x0040617A. The extended pattern confirms the full push/call sequence for bracket-delimiter searching in IExpress SED parsing. Rule claimed enumerates_running_processes/reads_memory_remote_process \u2014 no such semantics are present at this site."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "B9 42 8C 19 00 50 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "mov ecx,0x00198c42; push eax; call \u2014 hardcoded constant references image base ~0x00190000, wrong for this binary",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The constant 0x00198c42 belongs to a binary loaded near 0x00190000, not this image at 0x00400000. Pattern was generated from a different sample."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? A1 88 85 19 00 85 C0 74 07",
+          "hit_count": 0,
+          "semantic_interpretation": "call; mov eax,[0x00198588]; test eax,eax; je +7 \u2014 references absolute address 0x00198588, wrong image base",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. The hardcoded data address 0x00198588 is from a different PE image. No data section of this binary resides near that address."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 0,
+      "patterns": [],
+      "rule_verdict": "UNCONFIRMED"
+    },
+    {
+      "yar_file": "qwen3_latest_v3_iter0.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v3",
+      "iteration": 0,
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 ?? ?? ?? ??",
+          "hit_count": 1,
+          "semantic_interpretation": "test eax,eax; je +18; push '['; pop edx; mov ecx,esi; call string_helper \u2014 IExpress SED section-bracket parsing, identical site to qwen3_latest_v1_iter0 pattern0",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 94,
+          "disasm_anchor": "0x0040617A: test eax, eax",
+          "analyst_citation": "static/05_behavior_hypotheses.md:97",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Same single site 0x0040617A as all other rules matching this sequence. SED bracket delimiter scanning in the IExpress parsing engine; no evasion semantics. Rule claimed packer_entropy/static_pe_pdbpath \u2014 neither connects to these instructions."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "E8 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 20,
+          "semantic_interpretation": "call; test eax,eax; je rel32 \u2014 generic call-success-gate idiom; 20 hits spanning SED directive reader, path resolution, version query, cabinet dispatch, and cleanup routines",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 94,
+          "disasm_anchor": "0x00401BCC: call 0x4066c8",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "20 hits including the SED directive reader (0x40468f at 0x402D15), string search (0x4066c8 at 0x401BCC), file-version query (0x402773), temp-path resolution, and cab extraction dispatch. All are standard call+error-check control flow in the legitimate IExpress shell. No hit site corresponds to an environmental or debugger probe."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "B9 42 8C 19 00 50 E8 ?? ?? ?? ??",
+          "hit_count": 0,
+          "semantic_interpretation": "mov ecx,0x00198c42; push eax; call \u2014 same wrong-image-base constant as qwen3_latest_v1_iter0 pattern1; not applicable",
+          "targets_evasion": "unknown",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 97,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Zero hits. Identical wrong-base constant 0x00198c42 as qwen3_latest_v1_iter0 pattern1. Pattern belongs to a different binary."
+        }
+      ],
+      "rule_verdict": "ALL_FALSE"
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress self-extracting dropper (wextract.exe) bundling malicious payloads bBrg.exe and xriv.exe",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "Hidden payload execution via SHOWWINDOW SW_HIDE directive",
+        "evidence": "static/05_behavior_hypotheses.md hypothesis 3: FUN_00403ba2 sets STARTUPINFO.wShowWindow=0 (SW_HIDE) passed to CreateProcessA for payload launch"
+      },
+      {
+        "evasion": "Dual-phase payload execution (RUNPROGRAM + POSTRUNPROGRAM)",
+        "evidence": "static/05_behavior_hypotheses.md hypothesis 4: two-phase loop in FUN_00403ba2 executes bBrg.exe and xriv.exe sequentially"
+      },
+      {
+        "evasion": "IExpress dropper wrapping malicious payloads inside cabinet resource",
+        "evidence": "static/05_behavior_hypotheses.md hypothesis 1: cabinet PMSCF magic at 0x00428baf contains bBrg.exe and xriv.exe"
+      },
+      {
+        "evasion": "RunOnce registry cleanup key for temp-directory deletion persistence",
+        "evidence": "static/05_behavior_hypotheses.md hypothesis 2: FUN_00402267 writes wextract_cleanup%d entry to HKCU RunOnce"
+      },
+      {
+        "evasion": "Privilege escalation via AdjustTokenPrivileges for SeShutdownPrivilege",
+        "evidence": "static/05_behavior_hypotheses.md hypothesis 6: OpenProcessToken + AdjustTokenPrivileges for reboot capability; confirmed in import table"
+      },
+      {
+        "evasion": "INF-based system modification via dynamically loaded advpack.dll DoInfInstall",
+        "evidence": "static/05_behavior_hypotheses.md hypothesis 5: LoadLibrary(advpack.dll) + GetProcAddress(DoInfInstall) gated by /N:V flag"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "2047ecda73aa4dfe5de34d8c623f054218aae9453908c3627bdc62c18af8db3d"
+}

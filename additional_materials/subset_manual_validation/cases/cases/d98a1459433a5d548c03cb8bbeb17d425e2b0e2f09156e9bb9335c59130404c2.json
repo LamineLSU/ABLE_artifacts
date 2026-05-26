@@ -1,0 +1,111 @@
+{
+  "rules": [
+    {
+      "yar_file": "qwen3_latest_v0_iter1.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v0",
+      "iteration": 1,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 0F 84 ?? ?? ?? ??",
+          "hit_count": 36,
+          "semantic_interpretation": "test eax, eax ; je rel32 \u2014 generic zero-check followed by a long conditional jump. In every shown hit site this sits immediately after an ordinary API / helper return and branches on success/failure (OpenProcessToken @0x4018F8, GetFileVersionInfoSizeA @0x40294D, an internal call @0x402935). No timing, PEB, debugger, or sandbox-flag comparison is present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 90,
+          "disasm_anchor": "0x004018F8: test eax, eax",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Classic success-flag test for a preceding function call. The 36 hits blanket nearly every error check in the WExtract engine; skipping them only perturbs error paths, it does not unlock gated evasion-protected code. Binary is Microsoft IExpress WExtract \u2014 no anti-debug/VM primitive in the analyst report lives at these addresses."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "FF 15 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "call dword ptr [disp32] \u2014 indirect call through the IAT. The shown sites resolve to msvcrt!_vsnprintf, KERNEL32!LoadLibraryA, KERNEL32!GetProcAddress, ADVAPI32!AllocateAndInitializeSid, etc. \u2014 all normal installer-time imports, not anti-analysis calls.",
+          "targets_evasion": "none_iat_call",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x0040181A: call dword ptr [0x40a078]",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "The byte pattern is the universal 6-byte IAT-call opcode and appears at every imported-API call site. None of the 5 inspected targets is an evasion API (IsDebuggerPresent, NtQueryInformationProcess, GetTickCount, CPUID-proxies, etc.). Skipping perturbs legitimate installer flow, not evasion."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ??",
+          "hit_count": 64,
+          "semantic_interpretation": "call rel32 \u2014 near-relative direct call. Shown targets are internal helpers (0x401781, 0x406ce0 stack-cookie exit, etc.). The pattern is the raw encoding for every direct intra-module function call.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 95,
+          "disasm_anchor": "0x004016A1: call 0x401781",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Generic direct-call opcode that matches every internal function call in the binary, including the stack-cookie teardown (__security_check_cookie) at 0x40189A. No evasion semantics; patching any of these corrupts normal control flow."
+        }
+      ]
+    },
+    {
+      "yar_file": "qwen3_latest_v2_iter2.yar",
+      "model": "qwen3_latest",
+      "prompt_version": "v2",
+      "iteration": 2,
+      "rule_verdict": "ALL_FALSE",
+      "patterns": [
+        {
+          "pattern_id": "pattern0",
+          "raw_bytes": "85 C0 74 12 6A 5B 5A 8B CE E8 25 05 00 00",
+          "hit_count": 0,
+          "semantic_interpretation": "Fully literal sequence (test eax,eax ; jz +0x12 ; push 0x5b ; pop edx ; mov ecx,esi ; call rel32=+0x525). Not present on disk.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe reports 0 hits. Pattern is a literal, very specific byte string and does not match anywhere in the WExtract image."
+        },
+        {
+          "pattern_id": "pattern1",
+          "raw_bytes": "85 C0 0F 84 33 FD FF FF",
+          "hit_count": 0,
+          "semantic_interpretation": "test eax, eax ; je rel32 (-0x2cd). Specific backward-branch encoding, not present.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "NOT_IN_BINARY",
+          "confidence": 99,
+          "disasm_anchor": "",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Probe reports 0 hits. The exact rel32 displacement does not occur anywhere on disk."
+        },
+        {
+          "pattern_id": "pattern2",
+          "raw_bytes": "E8 ?? ?? ?? ?? 8B CE",
+          "hit_count": 5,
+          "semantic_interpretation": "call rel32 ; mov ecx, esi \u2014 a direct call immediately followed by restoring/setting ecx from esi, the classic thiscall-marshaling idiom used when successive method calls share a 'this' pointer. All 5 hit sites are internal helpers (e.g., 0x40171e, 0x40658a, 0x4058c8) \u2014 no anti-debug/anti-VM API call is targeted.",
+          "targets_evasion": "none_generic_branch",
+          "verdict": "CONTROL_FLOW_ONLY",
+          "confidence": 88,
+          "disasm_anchor": "0x00405528: call 0x401680",
+          "analyst_citation": "",
+          "manual_pipeline_found_this_evasion": false,
+          "reasoning": "Pattern tags ordinary intra-module helper calls that prelude another method dispatch (mov ecx,esi). Targets are path/string helpers inside WExtract \u2014 one is immediately followed by CreateDirectoryA (0x40553D), another by an internal string op \u2014 no evasion semantics. Skipping perturbs ordinary installer control flow."
+        }
+      ]
+    }
+  ],
+  "sample_assessment": {
+    "malware_family": "Microsoft IExpress WExtract (legitimate SFX engine; threat depends on embedded CAB payload, not enumerated)",
+    "evasions_manual_pipeline_found": [
+      {
+        "evasion": "anti_sandbox (analysis-tools string references)",
+        "evidence": "static/10_reporting_draft.md:249 \u2014 Capa B0013.001: reference analysis tools strings \u2192 Anti-sandbox"
+      }
+    ],
+    "evasions_manual_pipeline_missed_but_rule_found": []
+  },
+  "sha256": "d98a1459433a5d548c03cb8bbeb17d425e2b0e2f09156e9bb9335c59130404c2"
+}
